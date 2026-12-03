@@ -324,7 +324,7 @@ export function toSummary(task: SpoolwireTask): TaskSummary {
   };
 }
 
-// Without the attachments, which the ClickUp output does not have.
+// The ClickUp output plus the attachments, which only spoolwire has.
 function toDetail(task: SpoolwireTaskDetail): TaskDetail {
   return {
     ...toSummary(task),
@@ -345,6 +345,7 @@ function toDetail(task: SpoolwireTaskDetail): TaskDetail {
       resolved: comment.resolved,
       assignee: comment.assignee === null ? null : { id: comment.assignee.id, username: comment.assignee.username },
     })),
+    attachments: task.attachments.map(toAttachmentOut),
   };
 }
 

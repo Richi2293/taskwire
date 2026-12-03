@@ -58,7 +58,7 @@ A parent's status represents the whole task, including every subtask. Updating a
 
 Attach evidence when it helps a person check the work, such as screenshots of a check.
 
-- Run `taskwire attachment add <task-id> --file <path>`. Add `--comment <comment-id>` to attach the file to a comment. `taskwire attachment list <task-id>` shows what is there.
+- Run `taskwire attachment add <task-id> --file <path>`. Add `--comment <comment-id>` to attach the file to a comment. `taskwire attachment list <task-id>` shows what is there, and on spoolwire `taskwire task get` lists them in `attachments`: look there for files added by a person.
 - Say in the comment what the file shows, so the comment still makes sense without opening it.
 - On ClickUp projects attachments are not available: describe the evidence in a comment.
 - Never attach a file with secrets, tokens or personal data.

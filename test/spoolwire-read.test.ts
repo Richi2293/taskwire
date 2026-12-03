@@ -203,7 +203,7 @@ test('tags counts the tags of every task, closed ones included', async () => {
   ]);
 });
 
-test('task get prints the ClickUp detail shape without the spoolwire-only fields', async () => {
+test('task get prints the ClickUp detail shape plus the attachments, without the other spoolwire-only fields', async () => {
   const run = await runSpoolwire(['task', 'get', TASK_ID, '--comments', '5'], {
     [`GET /tasks/${TASK_ID}`]: { body: detail({ due: '2026-12-10' }) },
   });
@@ -217,6 +217,7 @@ test('task get prints the ClickUp detail shape without the spoolwire-only fields
     'checklists',
     'dependencies',
     'comments',
+    'attachments',
   ]);
   assert.equal(task.due, msToLocalIso(localMidnightMs('2026-12-10')));
   assert.equal(task.description, 'The **description**');
@@ -233,6 +234,29 @@ test('task get prints the ClickUp detail shape without the spoolwire-only fields
     },
   ]);
   assert.deepEqual(task.dependencies, { blockedBy: [], blocking: ['tblockedabcde'] });
+  assert.deepEqual(task.attachments, [
+    {
+      id: 'aabcdefabcdef',
+      taskId: TASK_ID,
+      commentId: null,
+      name: 'notes.txt',
+      contentType: 'text/plain',
+      size: 12,
+      author: 'jane',
+      createdAt: '2026-12-02T10:15:00.000Z',
+    },
+  ]);
+});
+
+test('task get lists the attachments of the comments too, and an empty list when there are none', async () => {
+  const [attachment] = detail().attachments;
+  const run = await runSpoolwire(['task', 'get', TASK_ID], {
+    [`GET /tasks/${TASK_ID}`]: { body: detail({ attachments: [attachment, { ...attachment, id: 'bcommentabcde', commentId: 'cabcdefabcdef' }] }) },
+  });
+  const attachments = (run.json() as { attachments: { id: string; commentId: string | null }[] }).attachments;
+  assert.deepEqual(attachments.map((item) => [item.id, item.commentId]), [['aabcdefabcdef', null], ['bcommentabcde', 'cabcdefabcdef']]);
+  const empty = await runSpoolwire(['task', 'get', TASK_ID], { [`GET /tasks/${TASK_ID}`]: { body: detail({ attachments: [] }) } });
+  assert.deepEqual((empty.json() as { attachments: unknown[] }).attachments, []);
 });
 
 test('task get tells the comments of a person (agent null) from the ones of an agent', async () => {
