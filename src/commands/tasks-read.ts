@@ -4,7 +4,7 @@ import { foldText } from '../backend.ts';
 import { localMidnightMs } from '../dates.ts';
 import { configError, usageError } from '../errors.ts';
 import type { TaskDetail, TaskSummary } from '../shape.ts';
-import { parseNeeds, projectConfig, tagNames } from './context.ts';
+import { parseNeeds, projectConfig, projectTagNames } from './context.ts';
 import type { Context } from './context.ts';
 import { NO_GROUP_HINT, projectGroup, readAreas } from './group-context.ts';
 
@@ -20,7 +20,7 @@ export async function listTasks(ctx: Context, input: CommandInput, truncatedHint
   return ctx.backend.tasks({
     listId: optString(input.values, 'list'),
     status: optString(input.values, 'status'),
-    tags: tagNames(optStrings(input.values, 'tag')),
+    tags: projectTagNames(ctx, optStrings(input.values, 'tag')),
     dueBefore: readDay(input, 'due-before'),
     dueAfter: readDay(input, 'due-after'),
     assignee: optString(input.values, 'assignee'),

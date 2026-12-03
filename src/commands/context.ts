@@ -2,7 +2,7 @@ import type { Backend, Priority } from '../backend.ts';
 import type { Client, Warn } from '../client.ts';
 import type { ProjectConfig } from '../config.ts';
 import { MISSING_CONFIG_HINT, configError, usageError } from '../errors.ts';
-import { NEEDS_KINDS, isNeedsKind } from '../needs.ts';
+import { DEFAULT_NEEDS_TAGS, NEEDS_KINDS, isNeedsKind } from '../needs.ts';
 import type { NeedsKind } from '../needs.ts';
 import type { SpoolwireClient } from '../spoolwire-client.ts';
 import type { UpdateNotice } from '../update-check.ts';
@@ -52,6 +52,19 @@ export function parsePriority(value: string): Priority {
 // Both providers store tag names in lowercase: any other spelling finds no task and removes nothing, without an error.
 export function tagNames(values: string[]): string[] {
   return values.map((value) => value.toLowerCase());
+}
+
+// The tag names of --tag, --add-tag or --remove-tag. On spoolwire needs is a field and never a tag,
+// so a default needs tag name is refused instead of silently matching nothing.
+export function projectTagNames(ctx: Context, values: string[]): string[] {
+  const names = tagNames(values);
+  if (ctx.config?.provider !== 'spoolwire') return names;
+  const needsTags: string[] = Object.values(DEFAULT_NEEDS_TAGS);
+  const found = names.find((name) => needsTags.includes(name));
+  if (found !== undefined) {
+    throw usageError(`"${found}" is a needs mark on ClickUp: spoolwire keeps needs as a field`, 'Use --needs <kind> (or --needs none to clear it)');
+  }
+  return names;
 }
 
 // Reads --needs; "none" (task update) or "any" (tasks) is accepted only when the command allows it.

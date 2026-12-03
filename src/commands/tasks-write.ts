@@ -6,7 +6,7 @@ import type { Priority } from '../backend.ts';
 import { localMidnightMs } from '../dates.ts';
 import { usageError } from '../errors.ts';
 import type { TaskSummary } from '../shape.ts';
-import { parseNeeds, parsePriority, projectConfig, tagNames } from './context.ts';
+import { parseNeeds, parsePriority, projectConfig, projectTagNames } from './context.ts';
 import type { Context } from './context.ts';
 import { readAreas } from './group-context.ts';
 
@@ -57,7 +57,7 @@ export async function createTask(ctx: Context, input: CommandInput): Promise<Tas
     throw usageError('No list given', 'Pass --list or set "defaultListId" in .taskwire.json');
   }
 
-  const tags = tagNames(optStrings(input.values, 'tag'));
+  const tags = projectTagNames(ctx, optStrings(input.values, 'tag'));
   for (const area of areas) if (!tags.includes(area)) tags.push(area);
   return ctx.backend.createTask({
     name,
@@ -107,8 +107,8 @@ export async function updateTask(ctx: Context, input: CommandInput): Promise<Tas
   const status = optString(input.values, 'status');
   const priority = optString(input.values, 'priority');
   const due = optString(input.values, 'due');
-  const addTags = tagNames(optStrings(input.values, 'add-tag'));
-  const removeTags = tagNames(optStrings(input.values, 'remove-tag'));
+  const addTags = projectTagNames(ctx, optStrings(input.values, 'add-tag'));
+  const removeTags = projectTagNames(ctx, optStrings(input.values, 'remove-tag'));
   const addAssignees = optStrings(input.values, 'add-assignee');
   const removeAssignees = optStrings(input.values, 'remove-assignee');
   const needsValue = optString(input.values, 'needs');
