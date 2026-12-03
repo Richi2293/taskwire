@@ -43,6 +43,8 @@ security add-generic-password -a "$USER" -s taskwire -w
 taskwire whoami
 ```
 
+For spoolwire, save the agent key under a named account and register the server it belongs to with `taskwire account add <account> --provider spoolwire --url <url>`: see [its page](docs/providers/spoolwire.md).
+
 **3. Let your agent set up the project.** From the project root, tell it:
 
 ```
@@ -157,6 +159,7 @@ taskwire areas                                                # the areas, their
 | Provider | Status | Docs |
 |---|---|---|
 | ClickUp | supported | [docs/providers/clickup.md](docs/providers/clickup.md) |
+| spoolwire | supported (self-hosted task server) | [docs/providers/spoolwire.md](docs/providers/spoolwire.md) |
 
 Want another one? [Open an issue](https://github.com/Richi2293/taskwire/issues) and say which.
 
