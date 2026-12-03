@@ -79,7 +79,9 @@ There is no `folderId` and no `needsTags`: spoolwire has projects instead of fol
 
 ## Differences from ClickUp
 
-- `needs` is a field of the task, not a tag. `--needs decision|test|review` sets it and `--needs none` clears it.- `taskwire tasks --search` is a text search made by the server, on the name and the description. `--needs`, `--due-before`, `--due-after` and `--top-level` are filtered by the server too. The area filter is applied by taskwire after reading, as on ClickUp.
+- `needs` is a field of the task, not a tag. `--needs decision|test|review` sets it and `--needs none` clears it.
+- Tags never contain needs tags. `--tag`, `--add-tag` and `--remove-tag` refuse the names `needs-decision`, `needs-test` and `needs-review` with a usage error: use `--needs` instead.
+- `taskwire tasks --search` is a text search made by the server, on the name and the description. `--needs`, `--due-before`, `--due-after` and `--top-level` are filtered by the server too. The area filter is applied by taskwire after reading, as on ClickUp.
 - `taskwire tags` counts the tags of the tasks of the project, closed ones included, as on ClickUp.
 - `task update --parent none` works: it turns a subtask into a top-level task.
 - Attachments are available (`attachment add`, `list`, `get`, `delete`), up to 25 MB per file and 5 GB per workspace. A file can be attached to a task or to one of its comments. ClickUp attachments are not exposed.
