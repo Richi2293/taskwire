@@ -16,7 +16,7 @@ All notable changes to taskwire are recorded here. The format follows [Keep a Ch
 
 - The help text and the setup guide no longer assume ClickUp.
 - User ids in the output may be strings (spoolwire) as well as numbers (ClickUp).
-- A named account now reads `~/.config/taskwire/accounts.json` (`$XDG_CONFIG_HOME/taskwire` when set, or `$TASKWIRE_HOME`) also on ClickUp projects. A broken file stops the commands until it is repaired with `taskwire account add --force`.
+- A named account now reads `~/.config/taskwire/accounts.json` (`$XDG_CONFIG_HOME/taskwire` when set, or `$TASKWIRE_HOME`) also on ClickUp projects. A broken file stops the commands until it is repaired with `taskwire account add --force`, or fixed or deleted by hand.
 - A relative `TASKWIRE_HOME` or `XDG_CONFIG_HOME` is ignored.
 
 ## [0.1.10] - 2026-10-10
