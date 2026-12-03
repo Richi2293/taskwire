@@ -128,7 +128,8 @@ export function createClickUpBackend(client: Client, config: ProjectConfig | nul
     updateTask: (id, change) => updateTask(scope, id, change),
     deleteTask: (id) => deleteTask(scope, id),
 
-    async addComment(taskId, text) {
+    async addComment(taskId, text, assignee) {
+      if (assignee !== undefined) throw refuseCommentStates();
       const task = await scope.loadTask(taskId);
       const created = await client.request<{ id: string | number }>('POST', `/task/${encodeURIComponent(task.id)}/comment`, {
         // comment_markdown is rendered by ClickUp; comment_text would show the markdown as plain text.
@@ -137,7 +138,9 @@ export function createClickUpBackend(client: Client, config: ProjectConfig | nul
       return { id: String(created.id), taskId: task.id };
     },
 
-    async updateComment(commentId, taskId, text) {
+    async updateComment(commentId, taskId, change) {
+      const { text } = change;
+      if (change.resolved !== undefined || change.assignee !== undefined || text === undefined) throw refuseCommentStates();
       const task = await scope.loadTask(taskId);
       const comment = (await loadComments(scope, task.id)).find((candidate) => candidate.id === commentId);
       if (comment === undefined) {
@@ -206,6 +209,13 @@ export function createClickUpBackend(client: Client, config: ProjectConfig | nul
     downloadAttachment: refuseAttachments,
     deleteAttachment: refuseAttachments,
   };
+}
+
+function refuseCommentStates() {
+  return usageError(
+    'Resolving and assigning comments is not available on ClickUp',
+    'Use --assignee, --resolved and --unresolved on a spoolwire project; on ClickUp a comment update takes only --text or --file',
+  );
 }
 
 function refuseAttachments(): Promise<never> {

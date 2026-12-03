@@ -62,6 +62,14 @@ export interface TaskChangeInput {
   parentId?: string | null;
 }
 
+// What `comment update` changes: only the given fields.
+export interface CommentChangeInput {
+  text?: string;
+  resolved?: boolean;
+  // "me" or a user id as given; null clears it. The backend checks it.
+  assignee?: string | null;
+}
+
 export interface AttachmentOut {
   id: string;
   taskId: string;
@@ -83,8 +91,9 @@ export interface Backend {
   createTask(input: NewTaskInput): Promise<TaskSummary>;
   updateTask(id: string, change: TaskChangeInput): Promise<TaskSummary>;
   deleteTask(id: string): Promise<{ deleted: string; name: string }>;
-  addComment(taskId: string, text: string): Promise<{ id: string; taskId: string }>;
-  updateComment(commentId: string, taskId: string, text: string): Promise<{ id: string; taskId: string }>;
+  // Resolving and assigning comments is spoolwire only: ClickUp refuses an assignee or a resolved change here.
+  addComment(taskId: string, text: string, assignee?: string): Promise<{ id: string; taskId: string }>;
+  updateComment(commentId: string, taskId: string, change: CommentChangeInput): Promise<{ id: string; taskId: string }>;
   addChecklist(taskId: string, name: string, items: string[]): Promise<ChecklistOut>;
   addChecklistItems(checklistId: string, taskId: string, items: string[]): Promise<ChecklistOut>;
   updateChecklistItem(itemId: string, taskId: string, change: { resolved?: boolean; name?: string }): Promise<ChecklistOut>;

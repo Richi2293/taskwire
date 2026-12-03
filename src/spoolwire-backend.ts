@@ -188,19 +188,23 @@ export function createSpoolwireBackend(client: SpoolwireClient, config: ProjectC
       return { deleted: task.id, name: task.name };
     },
 
-    async addComment(taskId, text) {
+    async addComment(taskId, text, assignee) {
+      if (assignee !== undefined) checkAssignees([assignee]);
       const task = await loadTask(taskId);
-      const created = await client.request<SpoolwireComment>('POST', `/tasks/${encodeURIComponent(task.id)}/comments`, { body: { text } });
+      const body: { text: string; assignee?: string } = { text };
+      if (assignee !== undefined) body.assignee = assignee;
+      const created = await client.request<SpoolwireComment>('POST', `/tasks/${encodeURIComponent(task.id)}/comments`, { body });
       return { id: created.id, taskId: task.id };
     },
 
-    async updateComment(commentId, taskId, text) {
+    async updateComment(commentId, taskId, change) {
+      if (typeof change.assignee === 'string') checkAssignees([change.assignee]);
       const task = await loadTask(taskId);
       const { comments } = await client.request<{ comments: SpoolwireComment[] }>('GET', `/tasks/${encodeURIComponent(task.id)}/comments`);
       if (!comments.some((comment) => comment.id === commentId)) {
         throw usageError(`Comment ${commentId} is not in task ${task.id}`, `Run "taskwire task get ${task.id}" to see the comment ids`);
       }
-      await client.request('PATCH', `/comments/${encodeURIComponent(commentId)}`, { body: { text } });
+      await client.request('PATCH', `/comments/${encodeURIComponent(commentId)}`, { body: change });
       return { id: commentId, taskId: task.id };
     },
 

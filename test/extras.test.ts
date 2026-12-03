@@ -76,6 +76,21 @@ test('comment update needs --task and exactly one of --text or --file', async ()
   assert.equal((await runCli(['comment', 'update', '5', '--text', 'a'])).code, 2);
 });
 
+test('comment options for resolving and assigning are refused on ClickUp before any request', async () => {
+  const cases: string[][] = [
+    ['comment', 'add', 't1', '--text', 'a', '--assignee', 'me'],
+    ['comment', 'update', '5', '--task', 't1', '--resolved'],
+    ['comment', 'update', '5', '--task', 't1', '--unresolved'],
+    ['comment', 'update', '5', '--task', 't1', '--text', 'a', '--assignee', 'none'],
+  ];
+  for (const argv of cases) {
+    const run = await runCli(argv, { routes: { ...task, ...comments } });
+    assert.equal(run.code, 2, argv.join(' '));
+    assert.match(run.stderr, /not available on ClickUp/);
+    assert.equal(run.calls.length, 0, argv.join(' '));
+  }
+});
+
 test('checklist add creates the checklist and its items', async () => {
   const checklist = { id: 'c1', name: 'Steps', items: [] };
   const run = await runCli(['checklist', 'add', 't1', '--name', 'Steps', '--item', 'One', '--item', 'Two'], { routes: {

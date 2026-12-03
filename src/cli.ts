@@ -124,8 +124,10 @@ Tasks:
   taskwire task delete <id> --yes
 
 Comments, checklists, dependencies:
-  taskwire comment add <task-id> (--text <text> | --file <path>)
-  taskwire comment update <comment-id> --task <task-id> (--text <text> | --file <path>)
+  taskwire comment add <task-id> (--text <text> | --file <path>) [--assignee <id|me>]
+  taskwire comment update <comment-id> --task <task-id> [--text <text> | --file <path>]
+                  [--resolved | --unresolved] [--assignee <id|me|none>]   at least one change; none clears the assignee
+                  (spoolwire only: --assignee, --resolved and --unresolved are refused on ClickUp)
   taskwire checklist add <task-id> --name <name> [--item <text>]...
   taskwire checklist check <item-id> --task <task-id> [--uncheck]
   taskwire checklist add-item <checklist-id> --task <task-id> --item <text>...
@@ -305,13 +307,20 @@ export const COMMANDS: Record<string, CommandSpec> = {
     run: (ctx, input) => deleteTask(ctx, input),
   },
   'comment add': {
-    options: { text: { type: 'string' }, file: { type: 'string' } },
+    options: { text: { type: 'string' }, file: { type: 'string' }, assignee: { type: 'string' } },
     positionals: 1,
     needsConfig: true,
     run: (ctx, input) => addComment(ctx, input),
   },
   'comment update': {
-    options: { task: { type: 'string' }, text: { type: 'string' }, file: { type: 'string' } },
+    options: {
+      task: { type: 'string' },
+      text: { type: 'string' },
+      file: { type: 'string' },
+      resolved: { type: 'boolean' },
+      unresolved: { type: 'boolean' },
+      assignee: { type: 'string' },
+    },
     positionals: 1,
     needsConfig: true,
     run: (ctx, input) => updateComment(ctx, input),

@@ -269,6 +269,57 @@ test('comment update checks the comment is in the task, then patches the text', 
   assert.equal(foreign.calls.some((call) => call.method === 'PATCH'), false);
 });
 
+test('comment add with --assignee sends it, and refuses an invalid one before the write', async () => {
+  const routes: Record<string, Route> = { ...taskRoute(), [`POST /tasks/${TASK_ID}/comments`]: { body: { id: COMMENT_ID } } };
+  const me = await runSpoolwire(['comment', 'add', TASK_ID, '--text', 'Look', '--assignee', 'me'], routes);
+  assert.equal(me.code, 0, me.stderr);
+  assert.deepEqual(me.calls[1].body, { text: 'Look', assignee: 'me' });
+  const user = await runSpoolwire(['comment', 'add', TASK_ID, '--text', 'Look', '--assignee', 'uabcdefabcdef'], routes);
+  assert.deepEqual(user.calls[1].body, { text: 'Look', assignee: 'uabcdefabcdef' });
+  for (const invalid of ['none', 'jane']) {
+    const run = await runSpoolwire(['comment', 'add', TASK_ID, '--text', 'Look', '--assignee', invalid], routes);
+    assert.equal(run.code, 2);
+    assert.equal(run.calls.length, 0);
+  }
+});
+
+const COMMENT_ROUTES: Record<string, Route> = {
+  ...taskRoute(),
+  [`GET /tasks/${TASK_ID}/comments`]: { body: { comments: [{ id: COMMENT_ID }] } },
+  [`PATCH /comments/${COMMENT_ID}`]: { body: { id: COMMENT_ID } },
+};
+
+test('comment update sends only the given changes', async () => {
+  const cases: [string[], Record<string, unknown>][] = [
+    [['--resolved'], { resolved: true }],
+    [['--unresolved'], { resolved: false }],
+    [['--assignee', 'me'], { assignee: 'me' }],
+    [['--assignee', 'uabcdefabcdef'], { assignee: 'uabcdefabcdef' }],
+    [['--assignee', 'none'], { assignee: null }],
+    [['--text', 'Edited', '--resolved', '--assignee', 'none'], { text: 'Edited', resolved: true, assignee: null }],
+  ];
+  for (const [flags, body] of cases) {
+    const run = await runSpoolwire(['comment', 'update', COMMENT_ID, '--task', TASK_ID, ...flags], COMMENT_ROUTES);
+    assert.equal(run.code, 0, `${flags.join(' ')}: ${run.stderr}`);
+    assert.deepEqual(run.calls[2].body, body);
+    assert.deepEqual(run.json(), { id: COMMENT_ID, taskId: TASK_ID });
+  }
+});
+
+test('comment update refuses no change, a conflict, and an invalid assignee before any request', async () => {
+  const cases: string[][] = [
+    [],
+    ['--resolved', '--unresolved'],
+    ['--assignee', 'jane'],
+    ['--text', 'a', '--file', 'b'],
+  ];
+  for (const flags of cases) {
+    const run = await runSpoolwire(['comment', 'update', COMMENT_ID, '--task', TASK_ID, ...flags], COMMENT_ROUTES);
+    assert.equal(run.code, 2, flags.join(' '));
+    assert.equal(run.calls.length, 0, flags.join(' '));
+  }
+});
+
 test('checklist add posts the name and items', async () => {
   const run = await runSpoolwire(['checklist', 'add', TASK_ID, '--name', 'Steps', '--item', 'One', '--item', 'Two'], {
     ...taskRoute(),
