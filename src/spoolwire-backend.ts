@@ -9,7 +9,7 @@ import type { TaskwireError } from './errors.ts';
 import type { ChecklistOut, ListOut, TaskDetail, TaskSummary } from './shape.ts';
 import type { SpoolwireAttachment, SpoolwireComment, SpoolwireList, SpoolwireMe, SpoolwireTask, SpoolwireTaskDetail, SpoolwireTaskPage } from './spoolwire-types.ts';
 
-export const MAX_PAGES = 50;
+export const SPOOLWIRE_MAX_PAGES = 50;
 const PAGE_SIZE = 200;
 const USER_ID = /^u[a-z2-7]{12}$/;
 
@@ -85,7 +85,7 @@ export function createSpoolwireBackend(client: SpoolwireClient, config: ProjectC
     const found: SpoolwireTask[] = [];
     let cursor: string | null = null;
     let complete = false;
-    for (let page = 0; page < MAX_PAGES && !complete && found.length < limit; page++) {
+    for (let page = 0; page < SPOOLWIRE_MAX_PAGES&& !complete && found.length < limit; page++) {
       const response: SpoolwireTaskPage = await client.request<SpoolwireTaskPage>('GET', `/projects/${projectId}/tasks`, {
         query: { ...filters, cursor: cursor ?? undefined },
       });

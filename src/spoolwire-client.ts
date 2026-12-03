@@ -72,7 +72,7 @@ export function createSpoolwireClient(deps: SpoolwireClientDeps): SpoolwireClien
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      throw apiError(`Network error calling spoolwire: ${reason}`, 'Check the connection and the "url" in .taskwire.json, then retry');
+      throw apiError(`Network error calling spoolwire: ${reason}`, 'Check the connection and the server address registered for the account (taskwire accounts), then retry');
     }
   }
 
@@ -143,7 +143,7 @@ function parseSuccess(status: number, text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {
-    throw apiError(`spoolwire API ${status}: the answer is not JSON`, 'Check the "url" in .taskwire.json: it must be the spoolwire server');
+    throw apiError(`spoolwire API ${status}: the answer is not JSON`, 'Check the server address registered for the account (taskwire accounts): it must be the spoolwire server');
   }
 }
 

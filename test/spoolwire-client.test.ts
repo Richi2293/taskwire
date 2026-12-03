@@ -139,6 +139,7 @@ test('a successful answer that is not JSON is an API error', async () => {
   const error = await rejection(client.request('GET', '/me'));
   assert.equal(error.exitCode, EXIT.api);
   assert.equal(error.message, 'spoolwire API 200: the answer is not JSON');
+  assert.equal(error.hint, 'Check the server address registered for the account (taskwire accounts): it must be the spoolwire server');
 });
 
 test('a network failure is an API error', async () => {
@@ -149,6 +150,7 @@ test('a network failure is an API error', async () => {
   const error = await rejection(client.request('GET', '/me'));
   assert.equal(error.exitCode, EXIT.api);
   assert.equal(error.message, 'Network error calling spoolwire: connection refused');
+  assert.equal(error.hint, 'Check the connection and the server address registered for the account (taskwire accounts), then retry');
 });
 
 // An answer whose body breaks halfway, as a dropped connection does.
