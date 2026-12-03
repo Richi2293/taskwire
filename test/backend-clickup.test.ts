@@ -1,0 +1,19 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createClickUpBackend } from '../src/clickup-backend.ts';
+import { TaskwireError } from '../src/errors.ts';
+import { FOLDER_ID, WORKSPACE_ID, testClient } from './helpers.ts';
+
+const CONFIG = { provider: 'clickup' as const, workspaceId: WORKSPACE_ID, folderId: FOLDER_ID };
+
+test('the ClickUp backend refuses attachments with a usage error and no request', async () => {
+  const { client, calls } = testClient({});
+  const backend = createClickUpBackend(client, CONFIG, () => {});
+  const file = { name: 'notes.txt', contentType: 'text/plain', bytes: new Uint8Array([104, 105]) };
+  await assert.rejects(backend.addAttachment('t1', file), (e: unknown) =>
+    e instanceof TaskwireError &&
+    e.exitCode === 2 &&
+    e.message === 'Attachments are not available on ClickUp' &&
+    e.hint === 'The ClickUp free plan does not expose attachments to taskwire: use a spoolwire project for files');
+  assert.equal(calls.length, 0);
+});

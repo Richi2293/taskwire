@@ -2,6 +2,8 @@ import { parseArgs } from 'node:util';
 import type { ParseArgsOptionsConfig } from 'node:util';
 import type { CommandInput } from './args.ts';
 import { flag, optString } from './args.ts';
+import type { Backend } from './backend.ts';
+import { createClickUpBackend } from './clickup-backend.ts';
 import { createClient } from './client.ts';
 import type { Client, FetchFn } from './client.ts';
 import { ACCOUNT_NAME_HINT, CONFIG_FILE, findConfig, isAccountName, readAccount } from './config.ts';
@@ -322,12 +324,36 @@ export const COMMANDS: Record<string, CommandSpec> = {
 
 const GLOBAL_FLAGS = ['--pretty', '--help'];
 
-// The command name comes first; only the global flags may precede it.
 // A command that runs without a token never calls the provider; this guards against a mistake.
-const NO_TOKEN_CLIENT: Client = {
-  request: () => Promise.reject(new Error('This command runs without a token and cannot call the provider')),
+const refuseWithoutToken = (): Promise<never> =>
+  Promise.reject(new Error('This command runs without a token and cannot call the provider'));
+
+const NO_TOKEN_CLIENT: Client = { request: refuseWithoutToken };
+
+const NO_TOKEN_BACKEND: Backend = {
+  provider: 'clickup',
+  whoami: refuseWithoutToken,
+  lists: refuseWithoutToken,
+  createList: refuseWithoutToken,
+  tasks: refuseWithoutToken,
+  task: refuseWithoutToken,
+  createTask: refuseWithoutToken,
+  updateTask: refuseWithoutToken,
+  deleteTask: refuseWithoutToken,
+  addComment: refuseWithoutToken,
+  updateComment: refuseWithoutToken,
+  addChecklist: refuseWithoutToken,
+  addChecklistItems: refuseWithoutToken,
+  updateChecklistItem: refuseWithoutToken,
+  removeChecklistItem: refuseWithoutToken,
+  changeDependency: refuseWithoutToken,
+  addAttachment: refuseWithoutToken,
+  listAttachments: refuseWithoutToken,
+  downloadAttachment: refuseWithoutToken,
+  deleteAttachment: refuseWithoutToken,
 };
 
+// The command name comes first; only the global flags may precede it.
 function resolveCommand(argv: string[]): { spec: CommandSpec; rest: string[] } | null {
   const start = argv.findIndex((arg) => !GLOBAL_FLAGS.includes(arg));
   if (start === -1) return null;
@@ -399,9 +425,12 @@ export async function main(deps: CliDeps): Promise<number> {
     const secrets = token === undefined ? [] : [token];
     const warn = (message: string, hint?: string) => printWarning(deps.stderr, message, hint, secrets);
     const client = token === undefined ? NO_TOKEN_CLIENT : createClient({ token, fetch: deps.fetch, sleep: deps.sleep, now: deps.now, warn });
+    const config = found?.config ?? null;
+    const backend = token === undefined ? NO_TOKEN_BACKEND : createClickUpBackend(client, config, warn);
     const ctx: Context = {
+      backend,
       client,
-      config: found?.config ?? null,
+      config,
       configPath: found?.path ?? null,
       cwd: deps.cwd,
       groupsPath: groupsFilePath(deps.env),

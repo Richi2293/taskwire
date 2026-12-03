@@ -1,12 +1,13 @@
 import type { CommandInput } from '../args.ts';
 import { flag, optString, optStrings, reqString } from '../args.ts';
-import type { RawUser } from '../clickup-types.ts';
+import type { UserId } from '../backend.ts';
+import { findWorkspaceId } from '../clickup-backend.ts';
 import { AREA_HINT, normalizeArea } from '../area.ts';
 import { readArea, readConventions, readListIds, writeConfig } from '../config.ts';
 import type { ProjectConfig, TaskConventions } from '../config.ts';
 import { usageError } from '../errors.ts';
 import { loadListInFolder } from '../guard.ts';
-import { findWorkspaceId, projectConfig } from './context.ts';
+import { projectConfig } from './context.ts';
 import type { Context } from './context.ts';
 
 interface Named {
@@ -16,9 +17,9 @@ interface Named {
 
 export async function whoami(
   ctx: Context,
-): Promise<{ id: number; username: string | null; email: string | null; account: string | null }> {
-  const { user } = await ctx.client.request<{ user: RawUser }>('GET', '/user');
-  return { id: user.id, username: user.username, email: user.email ?? null, account: ctx.account };
+): Promise<{ id: UserId; username: string | null; email: string | null; account: string | null }> {
+  const user = await ctx.backend.whoami();
+  return { id: user.id, username: user.username, email: user.email, account: ctx.account };
 }
 
 export async function folders(ctx: Context): Promise<{ id: string; name: string; space: string; workspace: string }[]> {

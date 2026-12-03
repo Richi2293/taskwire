@@ -1,13 +1,10 @@
+import { normalizeTaskId } from './backend.ts';
 import type { Client } from './client.ts';
 import type { RawList, RawTask } from './clickup-types.ts';
 import { configError, usageError } from './errors.ts';
 import type { TaskwireError } from './errors.ts';
 
-export function normalizeTaskId(id: string): string {
-  const cleaned = id.trim().replace(/^#/, '');
-  if (cleaned === '' || /\s/.test(cleaned)) throw usageError(`Invalid task id "${id}"`);
-  return cleaned;
-}
+export { normalizeTaskId };
 
 // listIds, when given, narrows the project to those lists of the folder (see ProjectConfig.listIds).
 export async function loadTaskInFolder(
