@@ -58,7 +58,7 @@ const spoolwireTasks: SpoolwireTask[] = [
     name: 'Task one',
     list: LIST,
     priority: 'high',
-    tags: ['needs-test', 'web'],
+    tags: ['web'],
     needs: 'test',
     assignees: [{ id: 'uabcdefabcdef', username: 'jane' }],
     due: DUE_DAY,
@@ -135,8 +135,22 @@ function normalize(value: unknown, key = ''): unknown {
   );
 }
 
+// ClickUp keeps needs as a tag, spoolwire as a field: tags are compared without the needs tags.
+const NEEDS_TAGS = ['needs-decision', 'needs-test', 'needs-review'];
+
+function withoutNeedsTags(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutNeedsTags);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value).map(([name, item]) => [
+      name,
+      name === 'tags' && Array.isArray(item) ? item.filter((tag) => !NEEDS_TAGS.includes(tag)) : withoutNeedsTags(item),
+    ]),
+  );
+}
+
 // Runs the command on both providers and checks they print the same JSON apart from what differs by design.
-async function assertSameOutput(argv: string[]): Promise<unknown> {
+async function assertSameOutput(argv: string[], clickupView: (value: unknown) => unknown = withoutNeedsTags): Promise<unknown> {
   const clickup = await runCli(argv, { routes: clickupRoutes });
   const spoolwire = await runCli(argv, {
     routes: spoolwireRoutes,
@@ -146,8 +160,8 @@ async function assertSameOutput(argv: string[]): Promise<unknown> {
   });
   assertSucceeded(clickup, 'ClickUp');
   assertSucceeded(spoolwire, 'spoolwire');
-  assert.deepEqual(normalize(spoolwire.json()), normalize(clickup.json()));
-  return normalize(clickup.json());
+  assert.deepEqual(normalize(spoolwire.json()), normalize(clickupView(clickup.json())));
+  return normalize(spoolwire.json());
 }
 
 function assertSucceeded(run: CliRun, provider: string): void {
@@ -158,6 +172,10 @@ function assertSucceeded(run: CliRun, provider: string): void {
 test('tasks prints the same on ClickUp and spoolwire', async () => {
   const output = (await assertSameOutput(['tasks'])) as { id: string; needs: string | null; due: string | null; blockedBy: string[] }[];
   assert.deepEqual(output.map((task) => task.id), [ONE, TWO, SUB]);
+  const clickup = (await runCli(['tasks'], { routes: clickupRoutes })).json() as { tags: string[] }[];
+  assert.deepEqual(clickup[0].tags, ['needs-test', 'web']);
+  const spoolwire = (await runCli(['tasks'], { routes: spoolwireRoutes, config: spoolwireConfig(), keychains: SPOOLWIRE_KEYCHAINS, env: spoolwireEnv() })).json() as { tags: string[] }[];
+  assert.deepEqual(spoolwire[0].tags, ['web']);
   assert.equal(output[0].needs, 'test');
   assert.match(output[0].due ?? '', /^2026-12-10T00:00:00[+-]\d\d:\d\d$/);
   assert.deepEqual(output[1].blockedBy, [ONE]);
@@ -169,11 +187,14 @@ test('tasks --needs any prints the same on ClickUp and spoolwire', async () => {
 });
 
 test('tags prints the same on ClickUp and spoolwire', async () => {
-  const output = await assertSameOutput(['tags']);
+  // The tags command lists tag rows: ClickUp shows its needs tag as a row, spoolwire has none.
+  const withoutNeedsRows = (rows: unknown): unknown => (rows as { name: string }[]).filter((row) => !NEEDS_TAGS.includes(row.name));
+  const output = await assertSameOutput(['tags'], withoutNeedsRows);
+  const clickup = (await runCli(['tags'], { routes: clickupRoutes })).json() as { name: string }[];
+  assert.ok(clickup.some((row) => row.name === 'needs-test'));
   assert.deepEqual(output, [
     { name: 'web', tasks: 2, area: false },
     { name: 'bug', tasks: 1, area: false },
-    { name: 'needs-test', tasks: 1, area: false },
   ]);
 });
 
