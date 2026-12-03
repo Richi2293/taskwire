@@ -85,7 +85,7 @@ export function createSpoolwireBackend(client: SpoolwireClient, config: ProjectC
     const found: SpoolwireTask[] = [];
     let cursor: string | null = null;
     let complete = false;
-    for (let page = 0; page < SPOOLWIRE_MAX_PAGES&& !complete && found.length < limit; page++) {
+    for (let page = 0; page < SPOOLWIRE_MAX_PAGES && !complete && found.length < limit; page++) {
       const response: SpoolwireTaskPage = await client.request<SpoolwireTaskPage>('GET', `/projects/${projectId}/tasks`, {
         query: { ...filters, cursor: cursor ?? undefined },
       });
