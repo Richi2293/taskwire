@@ -225,6 +225,7 @@ test('task get prints the ClickUp detail shape without the spoolwire-only fields
     {
       id: 'cabcdefabcdef',
       author: 'jane',
+      agent: 'jane-agent',
       date: '2026-12-02T10:15:00.000Z',
       text: 'Looks good',
       resolved: false,
@@ -232,6 +233,17 @@ test('task get prints the ClickUp detail shape without the spoolwire-only fields
     },
   ]);
   assert.deepEqual(task.dependencies, { blockedBy: [], blocking: ['tblockedabcde'] });
+});
+
+test('task get tells the comments of a person (agent null) from the ones of an agent', async () => {
+  const [agentComment] = detail().comments;
+  const personComment = { ...agentComment, id: 'cpersonabcdef', agent: null };
+  const run = await runSpoolwire(['task', 'get', TASK_ID], {
+    [`GET /tasks/${TASK_ID}`]: { body: detail({ comments: [agentComment, personComment] }) },
+  });
+  assert.equal(run.code, 0, run.stderr);
+  const comments = (run.json() as { comments: { id: string; agent: string | null }[] }).comments;
+  assert.deepEqual(comments.map((comment) => [comment.id, comment.agent]), [['cabcdefabcdef', 'jane-agent'], ['cpersonabcdef', null]]);
 });
 
 test('task get reads every comment without --comments', async () => {

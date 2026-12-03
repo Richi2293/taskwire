@@ -87,6 +87,7 @@ There is no `folderId` and no `needsTags`: spoolwire has projects instead of fol
 - Attachments are available (`attachment add`, `list`, `get`, `delete`), up to 25 MB per file and 5 GB per workspace. A file can be attached to a task or to one of its comments. ClickUp attachments are not exposed.
 - With `listIds`, `list create` is refused, as on ClickUp: create the list in spoolwire, then add its id to `listIds`.
 - Due dates are days on the server. taskwire prints them as midnight of that day in the system time zone, like ClickUp.
+- Every comment of `task get` has `agent`: the label of the agent that wrote it, or `null` when a person did. On ClickUp it is always `null`.
 - User ids in `assignees` and comments are strings, not numbers.
 - Checking that a task or list belongs to the project uses its `projectId` (and `listIds` when set), with exit 3 when it does not.
 
