@@ -10,7 +10,6 @@ export interface SpoolwireClientDeps {
   key: string;
   fetch: FetchFn;
   sleep: (ms: number) => Promise<void>;
-  now: () => number;
   warn: Warn;
   // The agent label recorded in the spoolwire activity; no header when missing.
   agent?: string;
@@ -47,6 +46,8 @@ export function createSpoolwireClient(deps: SpoolwireClientDeps): Client {
     try {
       return await deps.fetch(url, {
         method,
+        // A redirect would carry the key to wherever the server points: refuse it.
+        redirect: 'error',
         headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' },
         body: body === undefined ? undefined : JSON.stringify(body),
       });

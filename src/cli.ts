@@ -386,7 +386,7 @@ function buildBackend(
   if (token === undefined) return { client: NO_TOKEN_CLIENT, backend: noTokenBackend(provider) };
   const { fetch, sleep, now } = deps;
   if (config?.provider === 'spoolwire') {
-    const spoolwire = createSpoolwireClient({ url: config.url, key: token, fetch, sleep, now, warn, agent: agentLabel(deps.env) });
+    const spoolwire = createSpoolwireClient({ url: config.url, key: token, fetch, sleep, warn, agent: agentLabel(deps.env) });
     return { client: CLICKUP_ONLY_CLIENT, backend: createSpoolwireBackend(spoolwire, config, warn) };
   }
   const client = createClient({ token, fetch, sleep, now, warn });

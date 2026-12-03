@@ -296,7 +296,7 @@ test('the backend whoami is the user of the agent key', async () => {
       },
     },
   });
-  const client = createSpoolwireClient({ url: SPOOLWIRE_URL, key: SPOOLWIRE_KEY, fetch, sleep: async () => {}, now: () => 0, warn: () => {} });
+  const client = createSpoolwireClient({ url: SPOOLWIRE_URL, key: SPOOLWIRE_KEY, fetch, sleep: async () => {}, warn: () => {} });
   const backend = createSpoolwireBackend(client, spoolwireConfig(), () => {});
   assert.equal(backend.provider, 'spoolwire');
   assert.deepEqual(await backend.whoami(), { id: 'uabcdefabcdef', username: 'jane', email: 'jane@example.com' });

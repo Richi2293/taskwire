@@ -1,6 +1,7 @@
 import type { CommandInput } from '../args.ts';
 import { flag, onePositional, reqString } from '../args.ts';
-import { NO_ACCOUNTS_HOME_HINT, readAccounts, readAccountsLeniently, writeAccounts } from '../accounts.ts';
+import { NO_ACCOUNTS_HOME_HINT, inspectAccounts, readAccountsLeniently, writeAccounts } from '../accounts.ts';
+import type { AccountsFile } from '../accounts.ts';
 import { ACCOUNT_NAME_HINT, SPOOLWIRE_URL_RULE, isAccountName, spoolwireOrigin } from '../config.ts';
 import { configError, usageError } from '../errors.ts';
 import { hasKey } from '../groups.ts';
@@ -25,9 +26,16 @@ export function addAccount(ctx: Context, input: CommandInput): { path: string } 
   const path = ctx.accountsPath;
   if (path === null) throw configError('No home folder for the accounts file', NO_ACCOUNTS_HOME_HINT);
 
-  const data = readAccounts(path);
+  // --force also repairs a damaged file: it keeps the valid accounts and drops the others, with a warning.
+  const force = flag(input.values, 'force');
+  const { accounts, problems } = inspectAccounts(path);
+  if (problems.length > 0 && !force) {
+    throw usageError(`${path} ${problems[0]}`, 'Pass --force to rewrite it without the entries taskwire cannot read, or fix it');
+  }
+  for (const problem of problems) ctx.warn(`${path} ${problem}`, 'Dropped from the file');
+  const data: AccountsFile = { accounts };
   const existing = hasKey(data.accounts, name) ? data.accounts[name] : undefined;
-  if (existing !== undefined && existing.url !== url && !flag(input.values, 'force')) {
+  if (existing !== undefined && existing.url !== url && !force) {
     throw usageError(`Account "${name}" is already registered for ${existing.url}`, `Pass --force to point it to ${url}`);
   }
   data.accounts[name] = { provider: 'spoolwire', url };

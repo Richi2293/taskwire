@@ -129,7 +129,7 @@ function parseSpoolwire(raw: Record<string, unknown>, path: string): SpoolwireCo
   if (raw.account === undefined) {
     throw configError(
       `${path}: "account" is required for spoolwire projects: it names the agent key in the Keychain`,
-      'Example: "account": "spoolwire". Register it on this machine with "taskwire account add <name> --provider spoolwire --url <url>"',
+      'Example: "account": "spoolwire". Only the user registers spoolwire accounts on this machine, after checking the server address',
     );
   }
   const config: SpoolwireConfig = {

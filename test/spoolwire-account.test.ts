@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { accountsFilePath } from '../src/accounts.ts';
 import { HELP } from '../src/cli.ts';
+import { groupsFilePath } from '../src/groups.ts';
 import {
   FOLDER_ID,
   SPOOLWIRE_ACCOUNT,
@@ -53,7 +55,7 @@ test('a spoolwire config pointing to another server than the registered one read
   assert.equal(run.code, 3);
   const { error, hint } = errorOf(run.stderr);
   assert.equal(error, `Account "spoolwire" is registered for ${SPOOLWIRE_URL}, but this project points to ${EVIL_URL}`);
-  assert.match(hint ?? '', /taskwire account add spoolwire --provider spoolwire --url https:\/\/evil\.example --force/);
+  assert.equal(hint, 'Stop and tell the user: this project may send the agent key to another server. Do not change the registration');
   assert.equal(run.calls.length, 0);
   assert.deepEqual(run.keychainReads, []);
 });
@@ -68,10 +70,38 @@ test('an account that is not registered on this machine is refused before readin
   assert.equal(run.code, 3);
   assert.deepEqual(errorOf(run.stderr), {
     error: 'spoolwire account "spoolwire" is not registered on this machine',
-    hint: `Run: taskwire account add spoolwire --provider spoolwire --url ${SPOOLWIRE_URL}`,
+    hint: 'Stop and ask the user: only the user registers spoolwire accounts, after checking the server address. Agents never run "taskwire account add"',
   });
   assert.equal(run.calls.length, 0);
   assert.deepEqual(run.keychainReads, []);
+});
+
+test('no binding error hands the agent a command that registers the server of the project', async () => {
+  const broken = mkdtempSync(join(tmpdir(), 'taskwire-home-'));
+  writeFileSync(join(broken, 'accounts.json'), '{ not json');
+  const cases: { config: ReturnType<typeof spoolwireConfig>; home: string | null }[] = [
+    { config: spoolwireConfig({ url: EVIL_URL, account: undefined }), home: registered() },
+    { config: spoolwireConfig({ url: EVIL_URL }), home: registered() },
+    { config: spoolwireConfig({ url: EVIL_URL }), home: taskwireHome() },
+    { config: spoolwireConfig({ url: EVIL_URL }), home: taskwireHome(null) },
+    { config: spoolwireConfig({ url: EVIL_URL }), home: broken },
+    { config: spoolwireConfig({ url: EVIL_URL }), home: null },
+  ];
+  for (const { config, home } of cases) {
+    const run = await runCli(['tasks'], {
+      config,
+      keychains: ALL_KEYCHAINS,
+      env: home === null ? {} : { TASKWIRE_HOME: home },
+      routes: TASKS_ROUTE,
+    });
+    assert.equal(run.code, 3, run.stderr);
+    const { error, hint } = errorOf(run.stderr);
+    for (const text of [error, hint ?? '']) {
+      assert.doesNotMatch(text, /account add[^"]*evil\.example/, text);
+      assert.doesNotMatch(text, /--url <url>/, text);
+    }
+    assert.equal(run.calls.length, 0);
+  }
 });
 
 test('without a home folder a spoolwire project cannot be checked, so it is refused', async () => {
@@ -86,8 +116,46 @@ test('a broken accounts file is a config error for the check', async () => {
   writeFileSync(join(home, 'accounts.json'), '{ not json');
   const run = await runCli(['tasks'], { config: spoolwireConfig(), keychains: ALL_KEYCHAINS, env: { TASKWIRE_HOME: home }, routes: TASKS_ROUTE });
   assert.equal(run.code, 3);
-  assert.match(errorOf(run.stderr).error, /accounts\.json is not valid JSON/);
+  const { error, hint } = errorOf(run.stderr);
+  assert.equal(error, `${join(home, 'accounts.json')} is not valid JSON`);
+  assert.equal(hint, `Fix or delete ${join(home, 'accounts.json')}, or run "taskwire account add <name> --provider spoolwire --url <server> --force" yourself`);
   assert.deepEqual(run.keychainReads, []);
+});
+
+test('account add --force repairs a broken accounts file, keeping the valid entries', async () => {
+  const home = taskwireHome({
+    acme: { provider: 'spoolwire', url: 'http://localhost:3000' },
+    broken: { provider: 'spoolwire', url: 'ftp://x' },
+  });
+  const path = join(home, 'accounts.json');
+  const args = ['account', 'add', SPOOLWIRE_ACCOUNT, '--provider', 'spoolwire', '--url', SPOOLWIRE_URL];
+
+  const refused = await runCli(args, { config: null, env: { TASKWIRE_HOME: home } });
+  assert.equal(refused.code, 2);
+  assert.match(errorOf(refused.stderr).hint ?? '', /--force/);
+
+  const forced = await runCli([...args, '--force'], { config: null, env: { TASKWIRE_HOME: home } });
+  assert.equal(forced.code, 0, forced.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), {
+    accounts: { acme: { provider: 'spoolwire', url: 'http://localhost:3000' }, spoolwire: { provider: 'spoolwire', url: SPOOLWIRE_URL } },
+  });
+  const warning = JSON.parse(forced.stderr.split('\n')[0]) as { warning: string };
+  assert.match(warning.warning, /account "broken"/);
+
+  const unreadable = taskwireHome(null);
+  writeFileSync(join(unreadable, 'accounts.json'), '{ not json');
+  const rewritten = await runCli([...args, '--force'], { config: null, env: { TASKWIRE_HOME: unreadable } });
+  assert.equal(rewritten.code, 0, rewritten.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(join(unreadable, 'accounts.json'), 'utf8')).accounts, {
+    spoolwire: { provider: 'spoolwire', url: SPOOLWIRE_URL },
+  });
+});
+
+test('relative TASKWIRE_HOME and XDG_CONFIG_HOME are ignored when locating the accounts file', () => {
+  assert.equal(accountsFilePath({ TASKWIRE_HOME: 'repo/home', XDG_CONFIG_HOME: '/x', HOME: '/h' }), '/x/taskwire/accounts.json');
+  assert.equal(accountsFilePath({ TASKWIRE_HOME: './home', XDG_CONFIG_HOME: 'config', HOME: '/h' }), '/h/.config/taskwire/accounts.json');
+  assert.equal(accountsFilePath({ TASKWIRE_HOME: '/t' }), '/t/accounts.json');
+  assert.equal(groupsFilePath({ TASKWIRE_HOME: 'rel', HOME: '/h' }), '/h/.config/taskwire/groups.json');
 });
 
 test('a registered account with the same server sends the key to that server only', async () => {

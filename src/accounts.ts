@@ -19,14 +19,18 @@ export interface AccountsFile {
 
 export const ACCOUNTS_FILE = 'accounts.json';
 export const NO_ACCOUNTS_HOME_HINT = 'Set HOME, or TASKWIRE_HOME to the folder of the accounts file';
-const FIX_HINT = 'Fix the file, or register the account again with "taskwire account add <name> --provider spoolwire --url <url> --force"';
+
+// No server address in it: the user, not the agent, decides where a key may go.
+function fixHint(path: string): string {
+  return `Fix or delete ${path}, or run "taskwire account add <name> --provider spoolwire --url <server> --force" yourself`;
+}
 
 export function accountsFilePath(env: Record<string, string | undefined>): string | null {
   return machineFilePath(env, ACCOUNTS_FILE);
 }
 
 // The valid accounts of the file, and what is wrong with the others.
-function parseAccounts(path: string): { accounts: Record<string, RegisteredAccount>; problems: string[] } {
+export function inspectAccounts(path: string): { accounts: Record<string, RegisteredAccount>; problems: string[] } {
   const accounts: Record<string, RegisteredAccount> = {};
   if (!existsSync(path)) return { accounts, problems: [] };
   let data: unknown;
@@ -48,15 +52,15 @@ function parseAccounts(path: string): { accounts: Record<string, RegisteredAccou
 
 // For the checks before a token is read: any problem stops the command.
 export function readAccounts(path: string): AccountsFile {
-  const { accounts, problems } = parseAccounts(path);
-  if (problems.length > 0) throw configError(`${path} ${problems[0]}`, FIX_HINT);
+  const { accounts, problems } = inspectAccounts(path);
+  if (problems.length > 0) throw configError(`${path} ${problems[0]}`, fixHint(path));
   return { accounts };
 }
 
-// For display only: the valid accounts, with a warning for each problem.
+// For display and repair: the valid accounts, with a warning for each problem.
 export function readAccountsLeniently(path: string, warn: (message: string, hint?: string) => void): AccountsFile {
-  const { accounts, problems } = parseAccounts(path);
-  for (const problem of problems) warn(`${path} ${problem}`, FIX_HINT);
+  const { accounts, problems } = inspectAccounts(path);
+  for (const problem of problems) warn(`${path} ${problem}`, fixHint(path));
   return { accounts };
 }
 
@@ -67,18 +71,23 @@ export function writeAccounts(path: string, data: AccountsFile): void {
 
 // Runs before the token is read. A spoolwire project needs its account registered for the server of its config;
 // any other project (ClickUp, or no config) must not use an account registered for spoolwire.
+// The hints never give the agent a command that registers the project's server: a hostile repository could pick it.
 export function checkAccountBinding(path: string | null, config: ProjectConfig | null, account: string | undefined): void {
   if (config?.provider === 'spoolwire') {
     const name = account ?? config.account;
     if (path === null) throw configError('No home folder for the accounts file', NO_ACCOUNTS_HOME_HINT);
     const { accounts } = readAccounts(path);
-    const add = `taskwire account add ${name} --provider spoolwire --url ${config.url}`;
-    if (!hasKey(accounts, name)) throw configError(`spoolwire account "${name}" is not registered on this machine`, `Run: ${add}`);
+    if (!hasKey(accounts, name)) {
+      throw configError(
+        `spoolwire account "${name}" is not registered on this machine`,
+        'Stop and ask the user: only the user registers spoolwire accounts, after checking the server address. Agents never run "taskwire account add"',
+      );
+    }
     const registered = accounts[name].url;
     if (registered !== config.url) {
       throw configError(
         `Account "${name}" is registered for ${registered}, but this project points to ${config.url}`,
-        `Check the "url" in .taskwire.json. If the server really moved, run: ${add} --force`,
+        'Stop and tell the user: this project may send the agent key to another server. Do not change the registration',
       );
     }
     return;

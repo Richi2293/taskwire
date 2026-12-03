@@ -21,7 +21,6 @@ function withFetch<Calls>(fetch: FetchFn, agent: string | undefined, calls: Call
     sleep: async (ms) => {
       sleeps.push(ms);
     },
-    now: () => 1_000_000,
     warn: (message) => {
       warnings.push(message);
     },
@@ -56,6 +55,18 @@ test('sends the key as a Bearer token and the agent label when given', async () 
   assert.equal(calls[0].token, `Bearer ${SPOOLWIRE_KEY}`);
   assert.equal(calls[0].headers.get('X-Spoolwire-Agent'), 'jane-agent');
   assert.deepEqual(calls[0].body, { text: 'Done' });
+});
+
+test('refuses redirects, so the key never follows the request to another server', async () => {
+  const inits: RequestInit[] = [];
+  const fetch: FetchFn = async (_url, init) => {
+    inits.push(init);
+    return new Response('{}', { status: 200 });
+  };
+  const { client } = withFetch(fetch, undefined, []);
+  await client.request('GET', '/me');
+  await client.request('POST', '/tasks/t1/comments', { body: { text: 'Done' } });
+  assert.deepEqual(inits.map((init) => init.redirect), ['error', 'error']);
 });
 
 test('sends no agent header without a label', async () => {
