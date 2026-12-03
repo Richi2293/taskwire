@@ -28,7 +28,7 @@ export function createSpoolwireBackend(client: Client, config: ProjectConfig | n
     return list;
   };
 
-  const loadTask = async (taskId: string, commentLimit?: number): Promise<SpoolwireTaskDetail> => {
+  const readTask = async (taskId: string, commentLimit?: number): Promise<SpoolwireTaskDetail> => {
     const id = normalizeTaskId(taskId);
     const { projectId, listIds } = project();
     const task = await client.request<SpoolwireTaskDetail>('GET', `/tasks/${encodeURIComponent(id)}`, {
@@ -38,6 +38,9 @@ export function createSpoolwireBackend(client: Client, config: ProjectConfig | n
     if (listIds !== undefined && !listIds.includes(task.list.id)) throw outsideLists(`Task ${id}`, listIds, task.list.id, task.list.name);
     return task;
   };
+
+  // The guarded task of a write: the comments are not needed, so none are loaded.
+  const loadTask = (taskId: string): Promise<SpoolwireTaskDetail> => readTask(taskId, 0);
 
   // Loads the task and finds the checklist holding the item, so items of other tasks are refused.
   const findItem = async (itemId: string, taskId: string): Promise<{ checklist: ChecklistOut; item: ChecklistOut['items'][number] }> => {
@@ -107,7 +110,7 @@ export function createSpoolwireBackend(client: Client, config: ProjectConfig | n
     tasks: searchTasks,
 
     async task(id, commentLimit) {
-      return toDetail(await loadTask(id, commentLimit));
+      return toDetail(await readTask(id, commentLimit));
     },
 
     async createList(name) {
@@ -145,6 +148,12 @@ export function createSpoolwireBackend(client: Client, config: ProjectConfig | n
       checkAssignees(change.removeAssignees);
       const task = await loadTask(id);
       const list = change.listId === undefined ? undefined : await loadList(change.listId);
+      if (list !== undefined && task.parent !== null) {
+        throw usageError(
+          `Task ${task.id} is a subtask and cannot be moved to another list on its own`,
+          'Move its parent with --list, or give it another parent with --parent',
+        );
+      }
       const parent = typeof change.parentId === 'string' ? await loadTask(change.parentId) : undefined;
 
       // One request: spoolwire applies the whole change or none of it.

@@ -45,6 +45,9 @@ const taskRoute = (overrides: Partial<SpoolwireTaskDetail> = {}, id = TASK_ID): 
   [`GET /tasks/${id}`]: { body: detail({ id, ...overrides }) },
 });
 
+// The requests of a run as "METHOD /path", in order.
+const requests = (run: { calls: { method: string; path: string }[] }): string[] => run.calls.map((call) => `${call.method} ${call.path}`);
+
 const checklist = { id: CHECKLIST_ID, name: 'Steps', items: [{ id: ITEM_ID, name: 'One', resolved: true }] };
 
 test('task create posts the contract body to the list', async () => {
@@ -170,6 +173,18 @@ test('task update --list to a list of another project is refused before the writ
   assert.equal(run.calls.some((call) => call.method === 'PATCH'), false);
 });
 
+test('task update --list on a subtask is refused before the PATCH', async () => {
+  const run = await runSpoolwire(['task', 'update', TASK_ID, '--list', SPOOLWIRE_LIST_ID], {
+    ...taskRoute({ parent: OTHER_TASK_ID }),
+    [`GET /lists/${SPOOLWIRE_LIST_ID}`]: { body: spoolwireList() },
+  });
+  assert.equal(run.code, 2);
+  const error = JSON.parse(run.stderr) as { error: string; hint: string };
+  assert.equal(error.error, `Task ${TASK_ID} is a subtask and cannot be moved to another list on its own`);
+  assert.equal(error.hint, 'Move its parent with --list, or give it another parent with --parent');
+  assert.equal(run.calls.some((call) => call.method === 'PATCH'), false);
+});
+
 test('task update --list sends listId', async () => {
   const run = await runSpoolwire(['task', 'update', TASK_ID, '--list', SPOOLWIRE_LIST_ID], {
     ...taskRoute(),
@@ -205,6 +220,8 @@ test('task delete needs --yes, then deletes', async () => {
     [`DELETE /tasks/${TASK_ID}`]: { body: { deleted: TASK_ID, name: 'Task one' } },
   });
   assert.equal(run.code, 0, run.stderr);
+  assert.deepEqual(requests(run), [`GET /tasks/${TASK_ID}`, `DELETE /tasks/${TASK_ID}`]);
+  assert.equal(run.calls[0].url.searchParams.get('comments'), '0');
   assert.deepEqual(run.json(), { deleted: TASK_ID, name: 'Task one' });
 });
 
@@ -242,6 +259,7 @@ test('comment update checks the comment is in the task, then patches the text', 
   };
   const run = await runSpoolwire(['comment', 'update', COMMENT_ID, '--task', TASK_ID, '--text', 'Edited'], routes);
   assert.equal(run.code, 0, run.stderr);
+  assert.deepEqual(requests(run), [`GET /tasks/${TASK_ID}`, `GET /tasks/${TASK_ID}/comments`, `PATCH /comments/${COMMENT_ID}`]);
   assert.deepEqual(run.calls[2].body, { text: 'Edited' });
   assert.deepEqual(run.json(), { id: COMMENT_ID, taskId: TASK_ID });
 
@@ -289,12 +307,14 @@ test('checklist check, uncheck and rename-item patch the item of the task', asyn
   const foreign = await runSpoolwire(['checklist', 'check', 'ibcdefabcdefa', '--task', TASK_ID], routes);
   assert.equal(foreign.code, 2);
   assert.match(foreign.stderr, /Checklist item ibcdefabcdefa is not in task/);
+  assert.equal(foreign.calls.some((call) => call.method === 'PATCH'), false);
 });
 
 test('checklist remove-item deletes the item and prints the ClickUp shape', async () => {
   const routes: Record<string, Route> = { ...taskRoute(), [`DELETE /checklist-items/${ITEM_ID}`]: { body: { id: CHECKLIST_ID, name: 'Steps', items: [] } } };
   const run = await runSpoolwire(['checklist', 'remove-item', ITEM_ID, '--task', TASK_ID, '--yes'], routes);
   assert.equal(run.code, 0, run.stderr);
+  assert.deepEqual(requests(run), [`GET /tasks/${TASK_ID}`, `DELETE /checklist-items/${ITEM_ID}`]);
   assert.deepEqual(run.json(), { removed: ITEM_ID, name: 'One', checklist: CHECKLIST_ID });
 });
 
@@ -307,11 +327,17 @@ test('dependency add and remove load both tasks, then call the dependency routes
   };
   const add = await runSpoolwire(['dependency', 'add', TASK_ID, '--blocked-by', OTHER_TASK_ID], routes);
   assert.equal(add.code, 0, add.stderr);
+  assert.deepEqual(requests(add), [`GET /tasks/${TASK_ID}`, `GET /tasks/${OTHER_TASK_ID}`, `POST /tasks/${TASK_ID}/dependencies`]);
   assert.deepEqual(add.calls[2].body, { blockedBy: OTHER_TASK_ID });
   assert.deepEqual(add.json(), { taskId: TASK_ID, blockedBy: OTHER_TASK_ID, action: 'add' });
 
   const remove = await runSpoolwire(['dependency', 'remove', TASK_ID, '--blocked-by', OTHER_TASK_ID], routes);
   assert.equal(remove.code, 0, remove.stderr);
+  assert.deepEqual(requests(remove), [
+    `GET /tasks/${TASK_ID}`,
+    `GET /tasks/${OTHER_TASK_ID}`,
+    `DELETE /tasks/${TASK_ID}/dependencies/${OTHER_TASK_ID}`,
+  ]);
   assert.deepEqual(remove.json(), { taskId: TASK_ID, blockedBy: OTHER_TASK_ID, action: 'remove' });
 });
 
