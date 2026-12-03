@@ -18,9 +18,10 @@ export async function listLists(ctx: Context, input: CommandInput): Promise<List
 export async function createList(ctx: Context, input: CommandInput): Promise<ListOut> {
   const { listIds } = projectConfig(ctx);
   if (listIds !== undefined) {
+    const providerName = ctx.backend.provider === 'clickup' ? 'ClickUp' : 'spoolwire';
     throw usageError(
       'This project is limited to the lists in "listIds", so taskwire does not create lists',
-      'Create the list in ClickUp, then add its id to "listIds" in .taskwire.json',
+      `Create the list in ${providerName}, then add its id to "listIds" in .taskwire.json`,
     );
   }
   return ctx.backend.createList(reqString(input.values, 'name'));
