@@ -124,6 +124,9 @@ export function createClickUpBackend(client: Client, config: ProjectConfig | nul
       return toTaskDetail(task, comments, scope.needsTags());
     },
 
+    // ClickUp has no such call: the tags of its space also belong to other folders and projects.
+    projectTags: () => Promise.resolve(null),
+
     createTask: (input) => createTask(scope, input),
     updateTask: (id, change) => updateTask(scope, id, change),
     deleteTask: (id) => deleteTask(scope, id),

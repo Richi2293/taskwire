@@ -87,6 +87,9 @@ export interface Backend {
   lists(): Promise<ListOut[]>;
   createList(name: string): Promise<ListOut>;
   tasks(query: TaskQuery): Promise<TaskSummary[]>;
+  // The tags of the whole project with their number of tasks (closed ones included) in one call, or null when the
+  // provider cannot tell them apart from the tasks of the project: the caller counts them from the tasks.
+  projectTags(): Promise<{ name: string; tasks: number }[] | null>;
   task(id: string, commentLimit?: number): Promise<TaskDetail>;
   createTask(input: NewTaskInput): Promise<TaskSummary>;
   updateTask(id: string, change: TaskChangeInput): Promise<TaskSummary>;

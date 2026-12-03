@@ -407,6 +407,7 @@ const noTokenBackend = (provider: Provider): Backend => ({
   lists: refuseWithoutToken,
   createList: refuseWithoutToken,
   tasks: refuseWithoutToken,
+  projectTags: refuseWithoutToken,
   task: refuseWithoutToken,
   createTask: refuseWithoutToken,
   updateTask: refuseWithoutToken,

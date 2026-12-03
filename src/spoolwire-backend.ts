@@ -117,6 +117,14 @@ export function createSpoolwireBackend(client: SpoolwireClient, config: ProjectC
 
     tasks: searchTasks,
 
+    async projectTags() {
+      const { projectId, listIds } = project();
+      // The endpoint counts every list of the project and has no list filter.
+      if (listIds !== undefined) return null;
+      const { tags } = await client.request<{ tags: { name: string; tasks: number }[] }>('GET', `/projects/${projectId}/tags`);
+      return tags.map((tag) => ({ name: tag.name, tasks: tag.tasks }));
+    },
+
     async task(id, commentLimit) {
       return toDetail(await readTask(id, commentLimit));
     },
