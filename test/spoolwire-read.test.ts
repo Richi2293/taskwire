@@ -189,13 +189,36 @@ test('tasks with an unknown status is a usage error from the API', async () => {
   assert.match(run.stderr, /Unknown status \\"nope\\"/);
 });
 
-test('tags counts the tags of every task, closed ones included', async () => {
+const TAGS_PATH = `/projects/${SPOOLWIRE_PROJECT_ID}/tags`;
+
+test('tags reads the project tags with one call and marks the areas', async () => {
   const run = await runSpoolwire(['tags'], {
-    [`GET ${SPOOLWIRE_TASKS_PATH}`]: {
-      body: { tasks: [spoolwireTask({ tags: ['bug', 'web'] }), spoolwireTask({ id: 'ttwoabcdefabc', tags: ['bug'] })], nextCursor: null },
-    },
+    [`GET ${TAGS_PATH}`]: { body: { tags: [{ name: 'web', tasks: 1 }, { name: 'bug', tasks: 2 }, { name: 'api', tasks: 1 }] } },
   }, { config: { area: 'web' } });
   assert.equal(run.code, 0, run.stderr);
+  assert.deepEqual(run.calls.map((call) => `${call.method} ${call.url.pathname}`), [`GET /api/v1${TAGS_PATH}`]);
+  assert.deepEqual(run.json(), [
+    { name: 'bug', tasks: 2, area: false },
+    { name: 'api', tasks: 1, area: false },
+    { name: 'web', tasks: 1, area: true },
+  ]);
+});
+
+test('tags counts the tags of every task, closed ones included, when the project has listIds', async () => {
+  const run = await runSpoolwire(['tags'], {
+    [`GET ${SPOOLWIRE_TASKS_PATH}`]: {
+      body: {
+        tasks: [
+          spoolwireTask({ tags: ['bug', 'web'] }),
+          spoolwireTask({ id: 'ttwoabcdefabc', tags: ['bug'] }),
+          spoolwireTask({ id: 'tthreeabcdefa', tags: ['other'], list: { id: SPOOLWIRE_OTHER_LIST_ID, name: 'Other' } }),
+        ],
+        nextCursor: null,
+      },
+    },
+  }, { config: { area: 'web', listIds: [SPOOLWIRE_LIST_ID] } });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(run.calls.length, 1);
   assert.equal(run.calls[0].url.searchParams.get('includeClosed'), 'true');
   assert.deepEqual(run.json(), [
     { name: 'bug', tasks: 2, area: false },

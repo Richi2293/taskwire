@@ -82,7 +82,7 @@ There is no `folderId` and no `needsTags`: spoolwire has projects instead of fol
 - `needs` is a field of the task, not a tag. `--needs decision|test|review` sets it and `--needs none` clears it.
 - Tags never contain needs tags. `--tag`, `--add-tag` and `--remove-tag` refuse the names `needs-decision`, `needs-test` and `needs-review` with a usage error: use `--needs` instead.
 - `taskwire tasks --search` is a text search made by the server, on the name and the description. `--needs`, `--due-before`, `--due-after` and `--top-level` are filtered by the server too. The area filter is applied by taskwire after reading, as on ClickUp.
-- `taskwire tags` counts the tags of the tasks of the project, closed ones included, as on ClickUp.
+- `taskwire tags` reads the tags of the project with one call (`GET /projects/:projectId/tags`, closed tasks included). When the project has `listIds`, the endpoint cannot be limited to them, so taskwire counts the tags from the tasks of those lists instead, as on ClickUp. The output is the same either way.
 - `task update --parent none` works: it turns a subtask into a top-level task.
 - Attachments are available (`attachment add`, `list`, `get`, `delete`), up to 25 MB per file and 5 GB per workspace. A file can be attached to a task or to one of its comments. `task get` also lists them in `attachments` (the same fields as `attachment list`, the ones of the comments included). On ClickUp the field is absent, because ClickUp attachments are not exposed.
 - With `listIds`, `list create` is refused, as on ClickUp: create the list in spoolwire, then add its id to `listIds`.

@@ -123,6 +123,7 @@ const spoolwireRoutes: Record<string, Route> = {
   [`GET ${SPOOLWIRE_TASKS_PATH}`]: spoolwirePage,
   [`GET /tasks/${ONE}`]: { body: spoolwireDetail },
   [`GET /projects/${SPOOLWIRE_PROJECT_ID}/lists`]: { body: { lists: [spoolwireList()] } },
+  [`GET /projects/${SPOOLWIRE_PROJECT_ID}/tags`]: { body: { tags: [{ name: 'web', tasks: 2 }, { name: 'bug', tasks: 1 }] } },
 };
 
 // What a provider generates differs by design: urls, update times and user ids (numbers or strings).
