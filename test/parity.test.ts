@@ -150,7 +150,11 @@ function withoutNeedsTags(value: unknown): unknown {
 }
 
 // Runs the command on both providers and checks they print the same JSON apart from what differs by design.
-async function assertSameOutput(argv: string[], clickupView: (value: unknown) => unknown = withoutNeedsTags): Promise<unknown> {
+async function assertSameOutput(
+  argv: string[],
+  clickupView: (value: unknown) => unknown = withoutNeedsTags,
+  spoolwireView: (value: unknown) => unknown = (value) => value,
+): Promise<unknown> {
   const clickup = await runCli(argv, { routes: clickupRoutes });
   const spoolwire = await runCli(argv, {
     routes: spoolwireRoutes,
@@ -160,8 +164,8 @@ async function assertSameOutput(argv: string[], clickupView: (value: unknown) =>
   });
   assertSucceeded(clickup, 'ClickUp');
   assertSucceeded(spoolwire, 'spoolwire');
-  assert.deepEqual(normalize(spoolwire.json()), normalize(clickupView(clickup.json())));
-  return normalize(spoolwire.json());
+  assert.deepEqual(normalize(spoolwireView(spoolwire.json())), normalize(clickupView(clickup.json())));
+  return normalize(spoolwireView(spoolwire.json()));
 }
 
 function assertSucceeded(run: CliRun, provider: string): void {
@@ -199,7 +203,13 @@ test('tags prints the same on ClickUp and spoolwire', async () => {
 });
 
 test('task get prints the same on ClickUp and spoolwire', async () => {
-  const output = (await assertSameOutput(['task', 'get', ONE])) as {
+  // Attachments are exposed on spoolwire only.
+  const withoutAttachments = (value: unknown): unknown => {
+    const { attachments, ...rest } = value as { attachments: unknown };
+    assert.deepEqual(attachments, []);
+    return rest;
+  };
+  const output = (await assertSameOutput(['task', 'get', ONE], withoutNeedsTags, withoutAttachments)) as {
     subtasks: { id: string }[];
     checklists: unknown[];
     comments: { text: string }[];

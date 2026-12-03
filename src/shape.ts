@@ -1,4 +1,4 @@
-import type { UserId } from './backend.ts';
+import type { AttachmentOut, UserId } from './backend.ts';
 import type { RawChecklist, RawComment, RawCommentBlock, RawList, RawStatus, RawTask } from './clickup-types.ts';
 import { msToIso, msToLocalIso } from './dates.ts';
 import { DEFAULT_NEEDS_TAGS, needsFromTags } from './needs.ts';
@@ -43,6 +43,8 @@ export interface TaskDetail extends TaskSummary {
     resolved: boolean;
     assignee: { id: UserId; username: string | null } | null;
   }[];
+  // Only on spoolwire: ClickUp attachments are not exposed, so the field is absent there.
+  attachments?: AttachmentOut[];
 }
 
 // The status of a list for each step of the default flow in the rules, or null when the list has none.
