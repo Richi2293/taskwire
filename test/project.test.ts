@@ -67,6 +67,24 @@ test('project of a ClickUp project has no spoolwire keys', async () => {
   assert.deepEqual(Object.keys(run.json() as object), ['provider', 'account', 'workspaceId', 'folderId', 'listIds', 'defaultListId', 'area', 'group']);
 });
 
+test('area set rewrites a full ClickUp config byte for byte, changing only the area', async () => {
+  const full = {
+    provider: 'clickup',
+    folderId: FOLDER_ID,
+    account: 'acme',
+    workspaceId: '5',
+    listIds: [LIST_ID],
+    defaultListId: LIST_ID,
+    area: 'be',
+    needsTags: { test: 'to-test' },
+    conventions: { language: 'Italian', instructions: 'Short names.' },
+  };
+  const cwd = projectDir(full);
+  const run = await runCli(['area', 'set', 'mobile'], { cwd, keychains: { 'taskwire:acme': 'pk_secret' } });
+  assert.equal(run.code, 0);
+  assert.equal(readFileSync(join(cwd, '.taskwire.json'), 'utf8'), `${JSON.stringify({ ...full, area: 'mobile' }, null, 2)}\n`);
+});
+
 test('area set keeps a spoolwire project in its fixed key order', async () => {
   const config = { provider: 'spoolwire', url: 'http://localhost:3000', workspaceId: 'wabcdefabcdef', projectId: 'pabcdefabcdef' };
   const cwd = projectDir(config);

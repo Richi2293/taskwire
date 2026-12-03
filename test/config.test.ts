@@ -222,6 +222,7 @@ test('spoolwire url accepts https and http only for localhost, and drops one tra
 test('spoolwire url rejects insecure hosts, paths, queries, fragments and other shapes', () => {
   const invalid = [
     'http://tasks.example.com', 'ftp://tasks.example.com', 'tasks.example.com', '', 'https://', 'https://tasks.example.com/api',
+    ' https://tasks.example.com', 'https://tasks.example.com ', 'https://tasks.example.com/\n',
     'https://tasks.example.com//', 'https://tasks.example.com?a=1', 'https://tasks.example.com/#top', 'https://jane:pw@tasks.example.com',
   ];
   for (const url of invalid) {
@@ -240,6 +241,32 @@ test('a spoolwire project rejects the ClickUp fields', () => {
 test('a ClickUp project still ignores spoolwire keys and still needs a folderId', () => {
   assert.deepEqual(parseConfig('{"folderId":"1","url":"https://x.com","projectId":"p"}', '/x'), { provider: 'clickup', folderId: '1' });
   assert.throws(() => parseConfig('{"provider":"clickup"}', '/x'), isConfigError);
+});
+
+test('a parsed ClickUp config keeps the key order of the file format', () => {
+  const text = JSON.stringify({
+    conventions: { language: 'English' }, needsTags: { test: 'to-test' }, area: 'be', defaultListId: '3', listIds: ['2', '3'],
+    workspaceId: '5', account: 'acme', folderId: '1', provider: 'clickup',
+  });
+  assert.deepEqual(Object.keys(parseConfig(text, '/x')), [
+    'provider', 'folderId', 'account', 'workspaceId', 'listIds', 'defaultListId', 'area', 'needsTags', 'conventions',
+  ]);
+});
+
+test('with several bad ClickUp fields, the first error is the one of the file order', () => {
+  const first = (data: Record<string, unknown>): string => {
+    try {
+      parseConfig(JSON.stringify({ folderId: '1', ...data }), '/x');
+    } catch (e: unknown) {
+      return (e as TaskwireError).message;
+    }
+    return '';
+  };
+  assert.match(first({ account: 'Bad', workspaceId: 'x', listIds: 'x', area: '', needsTags: 1 }), /"account"/);
+  assert.match(first({ workspaceId: 'x', listIds: 'x', area: '', needsTags: 1 }), /"workspaceId"/);
+  assert.match(first({ listIds: 'x', area: '', needsTags: 1 }), /"listIds"/);
+  assert.match(first({ area: '', needsTags: 1, conventions: 1 }), /"area"/);
+  assert.match(first({ needsTags: 1, conventions: 1 }), /"needsTags"/);
 });
 
 test('the unsupported provider hint lists both providers', () => {

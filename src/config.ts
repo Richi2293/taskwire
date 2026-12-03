@@ -89,62 +89,73 @@ export function parseConfig(text: string, path: string): ProjectConfig {
   }
   const raw = data as Record<string, unknown>;
   const provider = parseProvider(raw.provider, path);
-  const config: ProjectConfig = provider === 'spoolwire' ? startSpoolwire(raw, path) : startClickUp(raw, path);
-  parseSharedFields(config, raw, path);
-  return config;
+  return provider === 'spoolwire' ? parseSpoolwire(raw, path) : parseClickUp(raw, path);
 }
 
-function startClickUp(raw: Record<string, unknown>, path: string): ClickUpConfig {
+// The keys are set in the order of the file (provider, folderId, account, workspaceId, listIds, defaultListId,
+// area, needsTags, conventions), so that "area set" rewrites the file as it was and the first error is stable.
+function parseClickUp(raw: Record<string, unknown>, path: string): ClickUpConfig {
   const config: ClickUpConfig = {
     provider: 'clickup',
     folderId: checkId(raw.folderId, 'folderId', path, 'Run "taskwire folders" to find the folder id'),
   };
+  if (raw.account !== undefined) {
+    config.account = parseAccount(raw.account, path);
+  }
   if (raw.workspaceId !== undefined) {
     config.workspaceId = checkId(raw.workspaceId, 'workspaceId', path, 'Run "taskwire init --force" to rewrite it');
+  }
+  parseLists(config, raw, path);
+  if (raw.area !== undefined) {
+    config.area = parseArea(raw.area, path);
   }
   if (raw.needsTags !== undefined) {
     config.needsTags = parseNeedsTags(raw.needsTags, path);
   }
+  parseConventionsField(config, raw, path);
   return config;
 }
 
-function startSpoolwire(raw: Record<string, unknown>, path: string): SpoolwireConfig {
+function parseSpoolwire(raw: Record<string, unknown>, path: string): SpoolwireConfig {
   if (raw.folderId !== undefined) {
     throw configError(`${path}: "folderId" is a ClickUp field: spoolwire projects use "projectId"`);
   }
   if (raw.needsTags !== undefined) {
     throw configError(`${path}: "needsTags" is not used by spoolwire: needs is a field there`);
   }
-  return {
+  const config: SpoolwireConfig = {
     provider: 'spoolwire',
     url: parseUrl(raw.url, path),
     workspaceId: checkSpoolwireId(raw.workspaceId, SPOOLWIRE_WORKSPACE_ID, 'workspaceId', path),
     projectId: checkSpoolwireId(raw.projectId, SPOOLWIRE_PROJECT_ID, 'projectId', path),
   };
+  if (raw.account !== undefined) {
+    config.account = parseAccount(raw.account, path);
+  }
+  parseLists(config, raw, path);
+  if (raw.area !== undefined) {
+    config.area = parseArea(raw.area, path);
+  }
+  parseConventionsField(config, raw, path);
+  return config;
 }
 
-// The fields both providers have: the account, the lists, the area and the conventions.
-function parseSharedFields(config: ProjectConfig, raw: Record<string, unknown>, path: string): void {
-  const { account, listIds, defaultListId, area, conventions } = raw;
-  if (account !== undefined) {
-    config.account = parseAccount(account, path);
+function parseLists(config: ProjectConfig, raw: Record<string, unknown>, path: string): void {
+  if (raw.listIds !== undefined) {
+    config.listIds = parseListIds(raw.listIds, path, config.provider);
   }
-  if (listIds !== undefined) {
-    config.listIds = parseListIds(listIds, path, config.provider);
-  }
-  if (defaultListId !== undefined) {
-    config.defaultListId = parseDefaultListId(defaultListId, path, config.provider);
+  if (raw.defaultListId !== undefined) {
+    config.defaultListId = parseDefaultListId(raw.defaultListId, path, config.provider);
     if (config.listIds !== undefined && !config.listIds.includes(config.defaultListId)) {
       throw configError(`${path}: "defaultListId" must be one of "listIds"`, 'Add it to "listIds" or pick one of them');
     }
   }
-  if (area !== undefined) {
-    config.area = parseArea(area, path);
-  }
-  if (conventions !== undefined) {
-    const parsed = parseConventions(conventions, path);
-    if (Object.keys(parsed).length > 0) config.conventions = parsed;
-  }
+}
+
+function parseConventionsField(config: ProjectConfig, raw: Record<string, unknown>, path: string): void {
+  if (raw.conventions === undefined) return;
+  const parsed = parseConventions(raw.conventions, path);
+  if (Object.keys(parsed).length > 0) config.conventions = parsed;
 }
 
 // https, or http for localhost only. The server lives at the root, so a path, query or fragment is a mistake.
@@ -153,7 +164,7 @@ function parseUrl(value: unknown, path: string): string {
     `${path}: "url" must be the address of the spoolwire server`,
     'Example: "url": "https://tasks.example.com". Use https, or http for localhost only',
   );
-  if (typeof value !== 'string' || value.includes('?') || value.includes('#')) throw invalid();
+  if (typeof value !== 'string' || value !== value.trim() || value.includes('?') || value.includes('#')) throw invalid();
   let url: URL;
   try {
     url = new URL(value);
@@ -173,7 +184,7 @@ function checkSpoolwireId(value: unknown, pattern: RegExp, key: string, path: st
   return value;
 }
 
-function parseListIds(value: unknown, path: string, provider: Provider = 'clickup'): string[] {
+function parseListIds(value: unknown, path: string, provider: Provider): string[] {
   const spoolwire = provider === 'spoolwire';
   const invalid = () => configError(
     `${path}: "listIds" must be a non empty array of distinct ${spoolwire ? 'spoolwire list ids' : 'numeric strings'}`,
