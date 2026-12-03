@@ -4,6 +4,21 @@ All notable changes to taskwire are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Added
+
+- The spoolwire provider: taskwire can manage the tasks of a self-hosted spoolwire server, with the same commands and the same output as on ClickUp. See `docs/providers/spoolwire.md`.
+- Attachment commands for spoolwire projects: `taskwire attachment add`, `list`, `get` and `delete --yes`, for files of up to 25 MB.
+- `taskwire account add <name> --provider spoolwire --url <url>` and `taskwire accounts`: the user registers a spoolwire account and its server on the machine, and the agent key goes only to that server. Agents never run `account add`.
+- `--provider clickup|spoolwire` on the setup commands (`whoami`, `folders`, `lists --folder`, `init`), with `--account <name>` for spoolwire.
+- `TASKWIRE_AGENT`: a label sent to spoolwire in the `X-Spoolwire-Agent` header, recorded in its activity.
+
+### Changed
+
+- The help text and the setup guide no longer assume ClickUp.
+- User ids in the output may be strings (spoolwire) as well as numbers (ClickUp).
+- A named account now reads `~/.config/taskwire/accounts.json` (`$XDG_CONFIG_HOME/taskwire` when set, or `$TASKWIRE_HOME`) also on ClickUp projects. A broken file stops the commands until it is repaired with `taskwire account add --force`, or fixed or deleted by hand.
+- A relative `TASKWIRE_HOME` or `XDG_CONFIG_HOME` is ignored.
+
 ## [0.1.10] - 2026-10-10
 
 ### Fixed

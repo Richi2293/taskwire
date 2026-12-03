@@ -16,7 +16,10 @@ export interface ProjectOut {
   provider: Provider;
   account: string | null;
   workspaceId: string | null;
-  folderId: string;
+  // Null for spoolwire, which has projectId and url instead (only its output has those two keys).
+  folderId: string | null;
+  projectId?: string;
+  url?: string;
   listIds: string[] | null;
   defaultListId: string | null;
   area: string | null;
@@ -27,15 +30,25 @@ export interface ProjectOut {
 // The part of the task system this project uses, for tools that work on several projects. Never the token.
 export function projectInfo(ctx: Context): ProjectOut {
   const config = projectConfig(ctx);
+  const group = shownGroup(ctx)?.name ?? null;
+  const shared = { listIds: config.listIds ?? null, defaultListId: config.defaultListId ?? null, area: config.area ?? null, group };
+  if (config.provider === 'spoolwire') {
+    return {
+      provider: config.provider,
+      account: config.account ?? null,
+      workspaceId: config.workspaceId,
+      folderId: null,
+      projectId: config.projectId,
+      url: config.url,
+      ...shared,
+    };
+  }
   return {
     provider: config.provider,
     account: config.account ?? null,
     workspaceId: config.workspaceId ?? null,
     folderId: config.folderId,
-    listIds: config.listIds ?? null,
-    defaultListId: config.defaultListId ?? null,
-    area: config.area ?? null,
-    group: shownGroup(ctx)?.name ?? null,
+    ...shared,
   };
 }
 

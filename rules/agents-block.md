@@ -6,3 +6,4 @@ This project's tasks are managed with the `taskwire` CLI. Before reading or writ
 - Before starting a piece of work, look for a related task with `taskwire tasks --search <words>`.
 - When you work on a task, move it to in progress as your first step, before any design, plan or code.
 - Never put secrets, tokens or personal data in tasks or comments.
+- Never run `taskwire account add`: only the user registers spoolwire servers.

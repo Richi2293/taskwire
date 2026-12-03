@@ -11,9 +11,10 @@ Rules for AI agents working on the taskwire codebase. The rules for agents that 
   - The token lives in the macOS Keychain (service `taskwire`), with `TASKWIRE_API_TOKEN` as fallback. A named account (`account` in `.taskwire.json`, or `--account`) uses its own service `taskwire:<account>` and `TASKWIRE_API_TOKEN_<ACCOUNT>`, never the default token. It is never printed or logged.
   - Every write checks that the task or list belongs to the project configured in `.taskwire.json`.
   - Deleting requires `--yes`. Everything else may be created and updated freely.
-  - Only free-plan features are exposed: no custom fields, sprint points, time estimates, attachments or custom task types.
+  - On ClickUp only free-plan features are exposed: no custom fields, sprint points, time estimates, attachments or custom task types. Attachments are exposed on spoolwire only.
   - Due dates use midnight in the system time zone. No hardcoded time zone.
-  - ClickUp is the only provider. Do not build a provider abstraction until a second provider is actually planned; keep ClickUp code in `client.ts`, `clickup-types.ts` and `shape.ts`.
+  - There are two providers, ClickUp and spoolwire, behind the `Backend` interface in `src/backend.ts`. ClickUp code lives in `client.ts`, `clickup-types.ts`, `shape.ts` and `clickup-backend.ts`, spoolwire code in `spoolwire-*.ts`. The spoolwire API contract lives in the spoolwire repository, in `docs/api-v1.md`: change it only together with the provider.
+  - A spoolwire agent key goes only to the server the user registered for its account (`taskwire account add`, stored in `accounts.json` outside the repositories), never to the `url` of a `.taskwire.json` alone. Agents never run `account add`, and no hint offers a registration command: they stop and ask the user.
 - `docs/specs/` and `docs/plans/` are local working notes: they are gitignored and must never be committed (no `git add -f`).
 - Branches: `dev` is for development and testing, `main` holds only what the user has tested, and releases are tagged only on `main`. Both are protected and never deleted.
   - Each task gets its own branch from the latest `dev`, and its pull request goes to `dev`, merged with squash once CI passes. The PR title becomes the commit on `dev`, so it follows Conventional Commits.

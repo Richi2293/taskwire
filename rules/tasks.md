@@ -54,6 +54,15 @@ A parent's status represents the whole task, including every subtask. Updating a
 - Repeat the check for each ancestor. Never move a parent back to an earlier step unless the user asks. If its status is already ahead of unfinished work, report the inconsistency to the user.
 - Never clear a parent's `needs` mark unless the user asks. If the parent waits for a person, report any inconsistent status without changing it until the user gives the go-ahead.
 
+## Attachments
+
+Attach evidence when it helps a person check the work, such as screenshots of a check.
+
+- Run `taskwire attachment add <task-id> --file <path>`. Add `--comment <comment-id>` to attach the file to a comment. `taskwire attachment list <task-id>` shows what is there.
+- Say in the comment what the file shows, so the comment still makes sense without opening it.
+- On ClickUp projects attachments are not available: describe the evidence in a comment.
+- Never attach a file with secrets, tokens or personal data.
+
 ## Writing tasks and comments
 
 Descriptions and comments are markdown. Each one has a short part for people, then the details for agents.

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import type { Provider } from './config.ts';
 import { configError } from './errors.ts';
 
 export const KEYCHAIN_SERVICE = 'taskwire';
@@ -32,6 +33,7 @@ export function resolveToken(
   env: Record<string, string | undefined>,
   platform: NodeJS.Platform = process.platform,
   account?: string,
+  provider: Provider = 'clickup',
 ): string {
   const service = keychainService(account);
   const variable = tokenVariable(account);
@@ -44,6 +46,7 @@ export function resolveToken(
     platform === 'darwin'
       ? `Save it in the Keychain with: security add-generic-password -a "$USER" -s ${service} -w (or set ${variable})`
       : `Set the ${variable} environment variable`;
-  const message = account === undefined ? 'No ClickUp token found' : `No ClickUp token found for account "${account}"`;
+  const missing = provider === 'spoolwire' ? 'No spoolwire agent key found' : 'No ClickUp token found';
+  const message = account === undefined ? missing : `${missing} for account "${account}"`;
   throw configError(message, hint);
 }

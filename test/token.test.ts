@@ -51,6 +51,32 @@ test('with an account, reads its own Keychain service first, then its own enviro
   assert.equal(resolveToken(() => null, env, 'linux', 'acme-corp'), 'pk_acme_env');
 });
 
+test('a spoolwire project asks for an agent key, with the same lookup', () => {
+  assert.equal(resolveToken((service) => (service === 'taskwire:acme' ? 'sw_key\n' : null), {}, 'darwin', 'acme', 'spoolwire'), 'sw_key');
+  assert.throws(
+    () => resolveToken(() => null, {}, 'darwin', undefined, 'spoolwire'),
+    (error: unknown) =>
+      error instanceof TaskwireError &&
+      error.exitCode === 3 &&
+      error.message === 'No spoolwire agent key found' &&
+      (error.hint ?? '').includes('security add-generic-password -a "$USER" -s taskwire -w'),
+  );
+  assert.throws(
+    () => resolveToken(() => null, {}, 'linux', 'acme', 'spoolwire'),
+    (error: unknown) =>
+      error instanceof TaskwireError &&
+      error.message === 'No spoolwire agent key found for account "acme"' &&
+      (error.hint ?? '') === 'Set the TASKWIRE_API_TOKEN_ACME environment variable',
+  );
+});
+
+test('the ClickUp message is unchanged when the provider is given', () => {
+  assert.throws(
+    () => resolveToken(() => null, {}, 'linux', 'acme', 'clickup'),
+    (error: unknown) => error instanceof TaskwireError && error.message === 'No ClickUp token found for account "acme"',
+  );
+});
+
 test('with an account and no token of its own, never falls back to the default token', () => {
   assert.throws(
     () => resolveToken((service) => (service === 'taskwire' ? 'pk_default' : null), { TASKWIRE_API_TOKEN: 'pk_default' }, 'darwin', 'acme'),

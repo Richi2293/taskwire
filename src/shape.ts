@@ -1,3 +1,4 @@
+import type { UserId } from './backend.ts';
 import type { RawChecklist, RawComment, RawCommentBlock, RawList, RawStatus, RawTask } from './clickup-types.ts';
 import { msToIso, msToLocalIso } from './dates.ts';
 import { DEFAULT_NEEDS_TAGS, needsFromTags } from './needs.ts';
@@ -11,7 +12,7 @@ export interface TaskSummary {
   tags: string[];
   // Why the task waits for a person, read from its needs tag; null when it waits for nobody.
   needs: NeedsKind | null;
-  assignees: { id: number; username: string | null }[];
+  assignees: { id: UserId; username: string | null }[];
   due: string | null;
   list: { id: string; name: string };
   parent: string | null;
@@ -38,7 +39,7 @@ export interface TaskDetail extends TaskSummary {
     date: string | null;
     text: string;
     resolved: boolean;
-    assignee: { id: number; username: string | null } | null;
+    assignee: { id: UserId; username: string | null } | null;
   }[];
 }
 
