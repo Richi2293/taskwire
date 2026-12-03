@@ -421,7 +421,7 @@ export async function main(deps: CliDeps): Promise<number> {
       throw configError(`No ${CONFIG_FILE} found in ${deps.cwd} or its parents`, MISSING_CONFIG_HINT);
     }
     const account = readAccountChoice(input, found?.config.account, resolved.spec.needsConfig === false ? deps.cwd : null);
-    token = resolved.spec.needsToken === false ? undefined : resolveToken(deps.readKeychain, deps.env, process.platform, account);
+    token = resolved.spec.needsToken === false ? undefined : resolveToken(deps.readKeychain, deps.env, process.platform, account, found?.config.provider);
     const secrets = token === undefined ? [] : [token];
     const warn = (message: string, hint?: string) => printWarning(deps.stderr, message, hint, secrets);
     const client = token === undefined ? NO_TOKEN_CLIENT : createClient({ token, fetch: deps.fetch, sleep: deps.sleep, now: deps.now, warn });

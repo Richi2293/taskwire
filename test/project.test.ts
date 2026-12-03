@@ -39,6 +39,42 @@ test('project prints null for what the config leaves out', async () => {
   });
 });
 
+test('project of a spoolwire project has folderId null plus projectId and url', async () => {
+  const config = {
+    provider: 'spoolwire', account: 'acme', url: 'https://tasks.example.com', workspaceId: 'wabcdefabcdef', projectId: 'pabcdefabcdef',
+    listIds: ['labcdefabcdef'], defaultListId: 'labcdefabcdef', area: 'web',
+  };
+  const run = await runCli(['project'], { cwd: projectDir(config), keychains: { 'taskwire:acme': 'sw_secret' } });
+  assert.equal(run.code, 0);
+  assert.deepEqual(run.json(), {
+    provider: 'spoolwire',
+    account: 'acme',
+    workspaceId: 'wabcdefabcdef',
+    folderId: null,
+    projectId: 'pabcdefabcdef',
+    url: 'https://tasks.example.com',
+    listIds: ['labcdefabcdef'],
+    defaultListId: 'labcdefabcdef',
+    area: 'web',
+    group: null,
+  });
+  assert.equal(run.calls.length, 0);
+  assert.doesNotMatch(run.stdout, /sw_secret/);
+});
+
+test('project of a ClickUp project has no spoolwire keys', async () => {
+  const run = await runCli(['project'], { cwd: projectDir({ folderId: FOLDER_ID, workspaceId: '5' }) });
+  assert.deepEqual(Object.keys(run.json() as object), ['provider', 'account', 'workspaceId', 'folderId', 'listIds', 'defaultListId', 'area', 'group']);
+});
+
+test('area set keeps a spoolwire project in its fixed key order', async () => {
+  const config = { provider: 'spoolwire', url: 'http://localhost:3000', workspaceId: 'wabcdefabcdef', projectId: 'pabcdefabcdef' };
+  const cwd = projectDir(config);
+  const run = await runCli(['area', 'set', 'web'], { cwd, keychains: { taskwire: 'sw_secret' } });
+  assert.equal(run.code, 0);
+  assert.deepEqual(readConfigFile(cwd), { ...config, area: 'web' });
+});
+
 test('area set writes the area and keeps the rest of the config', async () => {
   const config = { provider: 'clickup', folderId: FOLDER_ID, listIds: [LIST_ID], account: 'acme', conventions: { language: 'Italian' } };
   const cwd = projectDir(config);

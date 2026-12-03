@@ -1,7 +1,7 @@
 import type { Backend } from './backend.ts';
 import type { Client, Warn } from './client.ts';
 import type { RawChecklist, RawChecklistItem, RawComment, RawList, RawTask, RawUser } from './clickup-types.ts';
-import type { ProjectConfig } from './config.ts';
+import type { ClickUpConfig, ProjectConfig } from './config.ts';
 import { MISSING_CONFIG_HINT, configError, usageError } from './errors.ts';
 import { loadListInFolder, loadTaskInFolder } from './guard.ts';
 import { DEFAULT_NEEDS_TAGS } from './needs.ts';
@@ -17,7 +17,7 @@ const COMMENT_PAGE_SIZE = 25;
 export interface ClickUpScope {
   client: Client;
   warn: Warn;
-  config: () => ProjectConfig;
+  config: () => ClickUpConfig;
   // The needs tags of this project: the defaults, with the names renamed in .taskwire.json.
   needsTags: () => NeedsTags;
   // A task or list of this project: in its folder and, when the config sets listIds, in one of those lists.
@@ -32,8 +32,9 @@ export interface ClickUpScope {
 export function createClickUpBackend(client: Client, config: ProjectConfig | null, warn: Warn): Backend {
   let currentUser: RawUser | undefined;
 
-  const project = (): ProjectConfig => {
+  const project = (): ClickUpConfig => {
     if (config === null) throw configError('No .taskwire.json found for this project', MISSING_CONFIG_HINT);
+    if (config.provider !== 'clickup') throw configError(`This project uses ${config.provider}, not ClickUp`);
     return config;
   };
 

@@ -6,6 +6,14 @@ import { FOLDER_ID, WORKSPACE_ID, testClient } from './helpers.ts';
 
 const CONFIG = { provider: 'clickup' as const, workspaceId: WORKSPACE_ID, folderId: FOLDER_ID };
 
+test('the ClickUp backend refuses a spoolwire config with a config error and no request', async () => {
+  const { client, calls } = testClient({});
+  const spoolwire = { provider: 'spoolwire' as const, url: 'https://tasks.example.com', workspaceId: 'wabcdefabcdef', projectId: 'pabcdefabcdef' };
+  const backend = createClickUpBackend(client, spoolwire, () => {});
+  await assert.rejects(backend.lists(), (e: unknown) => e instanceof TaskwireError && e.exitCode === 3 && e.message.includes('spoolwire'));
+  assert.equal(calls.length, 0);
+});
+
 test('the ClickUp backend refuses attachments with a usage error and no request', async () => {
   const { client, calls } = testClient({});
   const backend = createClickUpBackend(client, CONFIG, () => {});

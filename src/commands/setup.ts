@@ -4,7 +4,7 @@ import type { UserId } from '../backend.ts';
 import { findWorkspaceId } from '../clickup-backend.ts';
 import { AREA_HINT, normalizeArea } from '../area.ts';
 import { readArea, readConventions, readListIds, writeConfig } from '../config.ts';
-import type { ProjectConfig, TaskConventions } from '../config.ts';
+import type { ClickUpConfig, TaskConventions } from '../config.ts';
 import { usageError } from '../errors.ts';
 import { loadListInFolder } from '../guard.ts';
 import { projectConfig } from './context.ts';
@@ -66,7 +66,7 @@ export async function init(ctx: Context, input: CommandInput): Promise<InitResul
   // With a single project list there is nothing to choose, so it is also the default list.
   const defaultListId = listId ?? (listIds?.length === 1 ? listIds[0] : undefined);
 
-  const config: ProjectConfig = { provider: 'clickup', workspaceId, folderId };
+  const config: ClickUpConfig = { provider: 'clickup', workspaceId, folderId };
   // The account is --account, or the one already in the config when --force rewrites it.
   if (ctx.account !== null) config.account = ctx.account;
   if (listIds !== undefined) config.listIds = listIds;
