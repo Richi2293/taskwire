@@ -1,18 +1,19 @@
 import { normalizeTaskId } from './backend.ts';
-import type { Backend, TaskQuery } from './backend.ts';
-import type { Client, QueryValue, Warn } from './client.ts';
+import type { AttachmentOut, Backend, TaskQuery } from './backend.ts';
+import type { QueryValue, Warn } from './client.ts';
+import type { SpoolwireClient } from './spoolwire-client.ts';
 import type { ProjectConfig, SpoolwireConfig } from './config.ts';
 import { localMidnightMs, msToLocalIso } from './dates.ts';
 import { MISSING_CONFIG_HINT, configError, usageError } from './errors.ts';
 import type { TaskwireError } from './errors.ts';
 import type { ChecklistOut, ListOut, TaskDetail, TaskSummary } from './shape.ts';
-import type { SpoolwireComment, SpoolwireList, SpoolwireMe, SpoolwireTask, SpoolwireTaskDetail, SpoolwireTaskPage } from './spoolwire-types.ts';
+import type { SpoolwireAttachment, SpoolwireComment, SpoolwireList, SpoolwireMe, SpoolwireTask, SpoolwireTaskDetail, SpoolwireTaskPage } from './spoolwire-types.ts';
 
 export const MAX_PAGES = 50;
 const PAGE_SIZE = 200;
 const USER_ID = /^u[a-z2-7]{12}$/;
 
-export function createSpoolwireBackend(client: Client, config: ProjectConfig | null, warn: Warn): Backend {
+export function createSpoolwireBackend(client: SpoolwireClient, config: ProjectConfig | null, warn: Warn): Backend {
   const project = (): SpoolwireConfig => {
     if (config === null) throw configError('No .taskwire.json found for this project', MISSING_CONFIG_HINT);
     if (config.provider !== 'spoolwire') throw configError(`This project uses ${config.provider}, not spoolwire`);
@@ -41,6 +42,13 @@ export function createSpoolwireBackend(client: Client, config: ProjectConfig | n
 
   // The guarded task of a write: the comments are not needed, so none are loaded.
   const loadTask = (taskId: string): Promise<SpoolwireTaskDetail> => readTask(taskId, 0);
+
+  // The attachment, once the task it belongs to has passed the project guard.
+  const loadAttachment = async (id: string): Promise<AttachmentOut> => {
+    const attachment = toAttachmentOut(await client.request<SpoolwireAttachment>('GET', `/attachments/${encodeURIComponent(id)}`));
+    await loadTask(attachment.taskId);
+    return attachment;
+  };
 
   // Loads the task and finds the checklist holding the item, so items of other tasks are refused.
   const findItem = async (itemId: string, taskId: string): Promise<{ checklist: ChecklistOut; item: ChecklistOut['items'][number] }> => {
@@ -238,16 +246,36 @@ export function createSpoolwireBackend(client: Client, config: ProjectConfig | n
       return { taskId: task.id, blockedBy: blocker.id, action };
     },
 
-    // The attachment commands come with the next step of the spoolwire provider.
-    addAttachment: notYet,
-    listAttachments: notYet,
-    downloadAttachment: notYet,
-    deleteAttachment: notYet,
+    async addAttachment(taskId, file, commentId) {
+      const task = await loadTask(taskId);
+      const query = { name: file.name, commentId };
+      const created = await client.upload<SpoolwireAttachment>(`/tasks/${encodeURIComponent(task.id)}/attachments`, query, file);
+      return toAttachmentOut(created);
+    },
+
+    async listAttachments(taskId) {
+      const task = await loadTask(taskId);
+      const { attachments } = await client.request<{ attachments: SpoolwireAttachment[] }>('GET', `/tasks/${encodeURIComponent(task.id)}/attachments`);
+      return attachments.map(toAttachmentOut);
+    },
+
+    async downloadAttachment(id) {
+      const attachment = await loadAttachment(id);
+      const bytes = await client.download(`/attachments/${encodeURIComponent(attachment.id)}/content`);
+      return { attachment, bytes };
+    },
+
+    async deleteAttachment(id) {
+      const attachment = await loadAttachment(id);
+      await client.request('DELETE', `/attachments/${encodeURIComponent(attachment.id)}`);
+      return { deleted: attachment.id, name: attachment.name };
+    },
   };
 }
 
-function notYet(): Promise<never> {
-  return Promise.reject(usageError('This command is not available on spoolwire yet', 'Use the spoolwire web app for now'));
+function toAttachmentOut(attachment: SpoolwireAttachment): AttachmentOut {
+  const { id, taskId, commentId, name, contentType, size, author, createdAt } = attachment;
+  return { id, taskId, commentId, name, contentType, size, author, createdAt };
 }
 
 // "me" or a spoolwire user id: anything else is refused before the first request.

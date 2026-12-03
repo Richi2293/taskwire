@@ -38,18 +38,37 @@ function buildUrl(base: string, path: string, query?: RequestOptions['query']): 
   return url.toString();
 }
 
-export function createSpoolwireClient(deps: SpoolwireClientDeps): Client {
+// The JSON client plus the two operations that move raw bytes: file uploads and downloads.
+export interface SpoolwireClient extends Client {
+  // Sends the file as the raw body, with its content type; the answer is JSON.
+  upload<T>(path: string, query: RequestOptions['query'], file: { contentType: string; bytes: Uint8Array }): Promise<T>;
+  // Reads the raw bytes of the answer.
+  download(path: string): Promise<Uint8Array>;
+}
+
+// What goes in a request besides the method and the url.
+interface Payload {
+  body?: string | Uint8Array<ArrayBuffer>;
+  contentType?: string;
+  accept?: string;
+}
+
+export function createSpoolwireClient(deps: SpoolwireClientDeps): SpoolwireClient {
   const headers: Record<string, string> = { Authorization: `Bearer ${deps.key}`, Accept: 'application/json' };
   if (deps.agent !== undefined) headers['X-Spoolwire-Agent'] = deps.agent;
 
-  async function send(method: HttpMethod, url: string, body: unknown): Promise<Response> {
+  async function send(method: HttpMethod, url: string, payload: Payload): Promise<Response> {
     try {
       return await deps.fetch(url, {
         method,
         // A redirect would carry the key to wherever the server points: refuse it.
         redirect: 'error',
-        headers: body === undefined ? headers : { ...headers, 'Content-Type': 'application/json' },
-        body: body === undefined ? undefined : JSON.stringify(body),
+        headers: {
+          ...headers,
+          ...(payload.accept === undefined ? {} : { Accept: payload.accept }),
+          ...(payload.contentType === undefined ? {} : { 'Content-Type': payload.contentType }),
+        },
+        body: payload.body,
       });
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
@@ -57,28 +76,47 @@ export function createSpoolwireClient(deps: SpoolwireClientDeps): Client {
     }
   }
 
+  // One request, retried once after a rate limit wait; a failed answer is read and turned into an error.
+  async function perform(method: HttpMethod, url: string, payload: Payload): Promise<Response> {
+    let response = await send(method, url, payload);
+
+    // The API does not rate limit today; this follows ClickUp in case it starts to.
+    if (response.status === 429) {
+      const waitMs = retryAfterMs(response);
+      if (waitMs > MAX_RATE_LIMIT_WAIT_MS) {
+        throw apiError('spoolwire rate limit reached', `Retry in ${Math.ceil(waitMs / 1000)} seconds`);
+      }
+      deps.warn(`spoolwire rate limit reached, waiting ${Math.ceil(waitMs / 1000)} seconds`);
+      await deps.sleep(waitMs);
+      response = await send(method, url, payload);
+      if (response.status === 429) {
+        throw apiError('spoolwire rate limit reached again after waiting', 'Retry in a minute');
+      }
+    }
+
+    if (!response.ok) throw failure(response.status, await response.text());
+    return response;
+  }
+
+  async function readJson<T>(response: Response): Promise<T> {
+    return parseSuccess(response.status, await response.text()) as T;
+  }
+
   return {
     async request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<T> {
-      const url = buildUrl(deps.url, path, options.query);
-      let response = await send(method, url, options.body);
+      const payload: Payload = options.body === undefined ? {} : { body: JSON.stringify(options.body), contentType: 'application/json' };
+      return readJson<T>(await perform(method, buildUrl(deps.url, path, options.query), payload));
+    },
 
-      // The API does not rate limit today; this follows ClickUp in case it starts to.
-      if (response.status === 429) {
-        const waitMs = retryAfterMs(response);
-        if (waitMs > MAX_RATE_LIMIT_WAIT_MS) {
-          throw apiError('spoolwire rate limit reached', `Retry in ${Math.ceil(waitMs / 1000)} seconds`);
-        }
-        deps.warn(`spoolwire rate limit reached, waiting ${Math.ceil(waitMs / 1000)} seconds`);
-        await deps.sleep(waitMs);
-        response = await send(method, url, options.body);
-        if (response.status === 429) {
-          throw apiError('spoolwire rate limit reached again after waiting', 'Retry in a minute');
-        }
-      }
+    async upload<T>(path: string, query: RequestOptions['query'], file: { contentType: string; bytes: Uint8Array }): Promise<T> {
+      // A copy, so the body is a plain Uint8Array whatever buffer the caller read the file into.
+      const payload: Payload = { body: new Uint8Array(file.bytes), contentType: file.contentType };
+      return readJson<T>(await perform('POST', buildUrl(deps.url, path, query), payload));
+    },
 
-      const text = await response.text();
-      if (!response.ok) throw failure(response.status, text);
-      return parseSuccess(response.status, text) as T;
+    async download(path: string): Promise<Uint8Array> {
+      const response = await perform('GET', buildUrl(deps.url, path), { accept: '*/*' });
+      return new Uint8Array(await response.arrayBuffer());
     },
   };
 }
@@ -122,6 +160,7 @@ function failure(status: number, text: string): TaskwireError {
     return configError(message, 'The agent key was rejected: create a new one in spoolwire settings and save it in the Keychain');
   }
   const described = `spoolwire API ${status}: ${message}`;
+  if (code === 'too_large') return apiError(described, 'spoolwire accepts files up to 25 MB, and 5 GB per workspace');
   if (code === 'forbidden') return apiError(described, 'This agent key belongs to a viewer: ask a workspace owner for a member key');
   if (code === 'not_found') return apiError(described, 'Check the id: it may be wrong, deleted, or in another workspace');
   return apiError(described);

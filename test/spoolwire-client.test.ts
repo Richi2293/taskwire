@@ -109,7 +109,7 @@ const ERROR_CASES: { code: string; status: number; exitCode: number; message: st
     message: 'spoolwire API 404: Bad field "name"',
     hint: 'Check the id: it may be wrong, deleted, or in another workspace',
   },
-  { code: 'too_large', status: 413, exitCode: EXIT.api, message: 'spoolwire API 413: Bad field "name"' },
+  { code: 'too_large', status: 413, exitCode: EXIT.api, message: 'spoolwire API 413: Bad field "name"', hint: 'spoolwire accepts files up to 25 MB, and 5 GB per workspace' },
   { code: 'internal', status: 500, exitCode: EXIT.api, message: 'spoolwire API 500: Bad field "name"' },
 ];
 

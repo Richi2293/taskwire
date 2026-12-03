@@ -35,6 +35,7 @@ import { createTask, deleteTask, updateTask } from './commands/tasks-write.ts';
 import { addComment, updateComment } from './commands/comments.ts';
 import { addChecklist, addChecklistItems, checkChecklistItem, removeChecklistItem, renameChecklistItem } from './commands/checklists.ts';
 import { changeDependency } from './commands/dependencies.ts';
+import { addAttachment, deleteAttachment, getAttachment, listAttachments } from './commands/attachments.ts';
 
 export interface CommandSpec {
   options: ParseArgsOptionsConfig;
@@ -127,6 +128,14 @@ Comments, checklists, dependencies:
   taskwire checklist remove-item <item-id> --task <task-id> --yes
   taskwire dependency add <task-id> --blocked-by <task-id>
   taskwire dependency remove <task-id> --blocked-by <task-id>
+
+Attachments (spoolwire projects only):
+  taskwire attachment add <task-id> --file <path> [--name <name>] [--comment <id>]
+                  attaches a file of up to 25 MB to the task, or to one of its comments
+  taskwire attachment list <task-id>
+  taskwire attachment get <attachment-id> --output <path> [--force]
+                  saves the file, --force replaces an existing file
+  taskwire attachment delete <attachment-id> --yes
 
 Global options: --pretty (human readable output), --help, --version,
                 --account <name> (use the token of that account instead of the project's)
@@ -336,6 +345,25 @@ export const COMMANDS: Record<string, CommandSpec> = {
     positionals: 1,
     needsConfig: true,
     run: changeDependency('remove'),
+  },
+  'attachment add': {
+    options: { file: { type: 'string' }, name: { type: 'string' }, comment: { type: 'string' } },
+    positionals: 1,
+    needsConfig: true,
+    run: (ctx, input) => addAttachment(ctx, input),
+  },
+  'attachment list': { options: {}, positionals: 1, needsConfig: true, run: (ctx, input) => listAttachments(ctx, input) },
+  'attachment get': {
+    options: { output: { type: 'string' }, force: { type: 'boolean' } },
+    positionals: 1,
+    needsConfig: true,
+    run: (ctx, input) => getAttachment(ctx, input),
+  },
+  'attachment delete': {
+    options: { yes: { type: 'boolean' } },
+    positionals: 1,
+    needsConfig: true,
+    run: (ctx, input) => deleteAttachment(ctx, input),
   },
 };
 

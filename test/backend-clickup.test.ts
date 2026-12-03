@@ -16,14 +16,22 @@ test('the ClickUp backend refuses a spoolwire config with a config error and no 
   assert.equal(calls.length, 0);
 });
 
-test('the ClickUp backend refuses attachments with a usage error and no request', async () => {
+test('the ClickUp backend refuses every attachment method with a usage error and no request', async () => {
   const { client, calls } = testClient({});
   const backend = createClickUpBackend(client, CONFIG, () => {});
   const file = { name: 'notes.txt', contentType: 'text/plain', bytes: new Uint8Array([104, 105]) };
-  await assert.rejects(backend.addAttachment('t1', file), (e: unknown) =>
-    e instanceof TaskwireError &&
-    e.exitCode === 2 &&
-    e.message === 'Attachments are not available on ClickUp' &&
-    e.hint === 'The ClickUp free plan does not expose attachments to taskwire: use a spoolwire project for files');
+  const refusals = [
+    backend.addAttachment('t1', file),
+    backend.listAttachments('t1'),
+    backend.downloadAttachment('a1'),
+    backend.deleteAttachment('a1'),
+  ];
+  for (const refusal of refusals) {
+    await assert.rejects(refusal, (e: unknown) =>
+      e instanceof TaskwireError &&
+      e.exitCode === 2 &&
+      e.message === 'Attachments are not available on ClickUp' &&
+      e.hint === 'The ClickUp free plan does not expose attachments to taskwire: use a spoolwire project for files');
+  }
   assert.equal(calls.length, 0);
 });

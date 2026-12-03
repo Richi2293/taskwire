@@ -13,6 +13,8 @@ export interface FakeCall {
   path: string;
   url: URL;
   body: unknown;
+  // The bytes of a raw (non JSON) request body, as an upload sends them.
+  rawBody: Uint8Array | undefined;
   // The Authorization header, to check which token a command used.
   token: string | null;
   headers: Headers;
@@ -21,6 +23,8 @@ export interface FakeCall {
 export interface FakeReply {
   status?: number;
   body?: unknown;
+  // A raw reply, as a file download sends it; replaces body.
+  bytes?: Uint8Array<ArrayBuffer>;
   headers?: Record<string, string>;
 }
 
@@ -42,14 +46,15 @@ export function fakeFetch(
     // ClickUp v2 and spoolwire v1 routes are keyed without a prefix ("/task/t1"), v3 routes keep theirs ("/v3/workspaces/...").
     const path = url.pathname.replace(/^\/api\/v[12](?=\/)/, '').replace(/^\/api(?=\/v3\/)/, '');
     const body: unknown = typeof init.body === 'string' ? JSON.parse(init.body) : undefined;
+    const rawBody = init.body instanceof Uint8Array ? init.body : undefined;
     const headers = new Headers(init.headers);
-    const call: FakeCall = { method, path, url, body, token: headers.get('Authorization'), headers };
+    const call: FakeCall = { method, path, url, body, rawBody, token: headers.get('Authorization'), headers };
     calls.push(call);
     const route = routes[`${method} ${path}`] ?? missing(method, path);
     const reply = typeof route === 'function' ? route(call) : route;
     // Statuses like 204 must have a null body, so an empty reply maps to null.
     const text = reply.body === undefined ? null : JSON.stringify(reply.body);
-    return new Response(text, { status: reply.status ?? 200, headers: reply.headers });
+    return new Response(reply.bytes ?? text, { status: reply.status ?? 200, headers: reply.headers });
   };
   return { fetch, calls };
 }
