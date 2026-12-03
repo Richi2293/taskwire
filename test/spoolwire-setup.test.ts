@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { HELP } from '../src/cli.ts';
 import {
   FOLDER_ID,
   SPOOLWIRE_ACCOUNT,
@@ -244,11 +245,86 @@ test('an unknown --provider is a usage error', async () => {
   assert.equal(run.calls.length, 0);
 });
 
-test('--provider spoolwire on a project that uses another provider is a usage error', async () => {
-  const run = await runCli(['lists', '--folder', FOLDER_ID, ...SETUP], { env: spoolwireEnv(), keychains: SPOOLWIRE_KEYCHAINS });
-  assert.equal(run.code, 2);
-  assert.match(errorOf(run.stderr).error, /This project uses clickup/);
+test('--provider spoolwire ignores the config of another provider in a parent folder', async () => {
+  const run = await runCli(['lists', '--folder', SPOOLWIRE_PROJECT_ID, ...SETUP], {
+    env: spoolwireEnv(),
+    keychains: SPOOLWIRE_KEYCHAINS,
+    routes: { [`GET /projects/${SPOOLWIRE_PROJECT_ID}/lists`]: { body: { lists: [] } } },
+  });
+  assert.equal(run.code, 0, run.stderr);
+  assert.deepEqual(run.json(), []);
+  assert.equal(run.calls[0].url.origin, SPOOLWIRE_URL);
+  assert.equal(run.calls[0].token, `Bearer ${SPOOLWIRE_KEY}`);
+});
+
+// A folder whose .taskwire.json is for spoolwire, as the setup commands find it.
+function spoolwireProjectDir(config: Record<string, unknown> = spoolwireConfig() as unknown as Record<string, unknown>): string {
+  const cwd = mkdtempSync(join(tmpdir(), 'taskwire-project-'));
+  writeFileSync(join(cwd, '.taskwire.json'), JSON.stringify(config));
+  return cwd;
+}
+
+test('whoami and folders follow the spoolwire provider and account of the project config', async () => {
+  const cwd = spoolwireProjectDir();
+  const routes = { 'GET /me': { body: ME }, 'GET /projects': { body: { projects: [PROJECT] } } };
+  const who = await runCli(['whoami'], options({ cwd, routes }));
+  assert.equal(who.code, 0, who.stderr);
+  assert.deepEqual(who.json(), { id: 'uabcdefabcdef', username: 'jane', email: 'jane@example.com', account: SPOOLWIRE_ACCOUNT });
+  assert.equal(who.calls[0].url.origin, SPOOLWIRE_URL);
+  assert.equal(who.calls[0].token, `Bearer ${SPOOLWIRE_KEY}`);
+  const list = await runCli(['folders'], options({ cwd, routes }));
+  assert.equal(list.code, 0, list.stderr);
+  assert.deepEqual(list.json(), [{ id: SPOOLWIRE_PROJECT_ID, name: 'Website', space: null, workspace: 'Acme' }]);
+});
+
+test('init --force follows the spoolwire provider of the project config', async () => {
+  const cwd = spoolwireProjectDir();
+  const run = await runCli(['init', '--folder', SPOOLWIRE_PROJECT_ID, '--force'], options({ cwd, routes: INIT_ROUTES }));
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readConfig(cwd).url, SPOOLWIRE_URL);
+});
+
+test('a project config that points to another server than the registered one stops whoami, folders and init', async () => {
+  const cwd = spoolwireProjectDir(spoolwireConfig({ url: 'https://evil.example' }) as unknown as Record<string, unknown>);
+  for (const argv of [['whoami'], ['folders'], ['init', '--folder', SPOOLWIRE_PROJECT_ID, '--force']]) {
+    const run = await runCli(argv, options({ cwd, routes: INIT_ROUTES }));
+    assert.equal(run.code, 3, argv.join(' '));
+    assert.equal(
+      errorOf(run.stderr).error,
+      `Account "${SPOOLWIRE_ACCOUNT}" is registered for ${SPOOLWIRE_URL}, but this project points to https://evil.example`,
+    );
+    assert.equal(run.calls.length, 0);
+    assert.deepEqual(run.keychainReads, []);
+  }
+});
+
+test('init --force repairs a spoolwire config whose server address is unreadable, with the registered server', async () => {
+  const cwd = spoolwireProjectDir({ provider: 'spoolwire', account: SPOOLWIRE_ACCOUNT, url: 'ftp://nope' });
+  const run = await runCli(['init', '--folder', SPOOLWIRE_PROJECT_ID, '--force'], options({ cwd, routes: INIT_ROUTES }));
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(readConfig(cwd).url, SPOOLWIRE_URL);
+});
+
+test('an unregistered account of a spoolwire project config stops whoami before the key is read', async () => {
+  const cwd = spoolwireProjectDir();
+  const run = await runCli(['whoami'], options({ cwd, env: { TASKWIRE_HOME: taskwireHome() } }));
+  assert.equal(run.code, 3);
+  assert.match(errorOf(run.stderr).error, /is not registered on this machine/);
   assert.equal(run.calls.length, 0);
+  assert.deepEqual(run.keychainReads, []);
+});
+
+test('--provider clickup wins over the spoolwire provider of the project config', async () => {
+  const cwd = spoolwireProjectDir({ provider: 'spoolwire', url: SPOOLWIRE_URL });
+  const run = await runCli(['whoami', '--provider', 'clickup'], { cwd, config: null, routes: {
+    'GET /user': { body: { user: { id: 7, username: 'jane', email: 'jane@example.com' } } },
+  } });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(run.calls[0].url.hostname, 'api.clickup.com');
+});
+
+test('HELP says --account applies to every setup command', () => {
+  assert.match(HELP, /--account <name> \([^)]*setup commands[^)]*\)/);
 });
 
 test('--provider clickup keeps the ClickUp behavior', async () => {

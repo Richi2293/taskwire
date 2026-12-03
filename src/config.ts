@@ -329,6 +329,24 @@ export function readAccount(dir: string): string | undefined {
   }
 }
 
+// What the nearest config file says about a spoolwire project, read leniently like readAccount, so that the setup
+// commands (whoami, folders, init --force) follow the project's provider even when the file is damaged.
+// Undefined when there is no file or it is not for spoolwire (ClickUp is the default). The url is undefined
+// when it is not a valid server address: the setup commands then use the registered server.
+export function readSpoolwireHints(dir: string): { account: string | undefined; url: string | undefined } | undefined {
+  const path = findConfigPath(dir);
+  if (path === null) return undefined;
+  try {
+    const data: unknown = JSON.parse(readFileSync(path, 'utf8'));
+    if (typeof data !== 'object' || data === null || !('provider' in data) || data.provider !== 'spoolwire') return undefined;
+    const account = 'account' in data && typeof data.account === 'string' && isAccountName(data.account) ? data.account : undefined;
+    const url = 'url' in data ? spoolwireOrigin(data.url) : null;
+    return { account, url: url ?? undefined };
+  } catch {
+    return undefined;
+  }
+}
+
 // The area of the config file in dir, read leniently like readConventions, so that "init --force" keeps it.
 export function readArea(dir: string): string | undefined {
   const path = join(dir, CONFIG_FILE);

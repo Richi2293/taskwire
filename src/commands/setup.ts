@@ -2,13 +2,13 @@ import type { CommandInput } from '../args.ts';
 import { flag, optString, reqString } from '../args.ts';
 import type { UserId } from '../backend.ts';
 import { findWorkspaceId } from '../clickup-backend.ts';
-import { readArea, readConventions, readListIds, writeConfig } from '../config.ts';
-import type { ClickUpConfig, TaskConventions } from '../config.ts';
+import { readListIds, writeConfig } from '../config.ts';
+import type { ClickUpConfig } from '../config.ts';
 import { usageError } from '../errors.ts';
 import { loadListInFolder } from '../guard.ts';
 import { projectConfig } from './context.ts';
 import type { Context } from './context.ts';
-import { readAreaFlag, readConventionFlags, readScopeLists } from './init-flags.ts';
+import { keepExisting, readAreaFlag, readConventionFlags, readScopeLists } from './init-flags.ts';
 import { initSpoolwire, spoolwireFolders } from './setup-spoolwire.ts';
 import type { InitResult } from './setup-spoolwire.ts';
 
@@ -66,12 +66,9 @@ export async function init(ctx: Context, input: CommandInput): Promise<InitResul
   if (ctx.account !== null) config.account = ctx.account;
   if (listIds !== undefined) config.listIds = listIds;
   if (defaultListId !== undefined) config.defaultListId = defaultListId;
-  // --force keeps the area already there unless --area replaces it.
-  const area = newArea ?? readArea(ctx.cwd);
+  const { area, conventions } = keepExisting(ctx.cwd, newArea, newConventions);
   if (area !== undefined) config.area = area;
-  // --force keeps the conventions already there; --language and --instructions replace only their own field.
-  const conventions: TaskConventions = { ...readConventions(ctx.cwd), ...newConventions };
-  if (Object.keys(conventions).length > 0) config.conventions = conventions;
+  if (conventions !== undefined) config.conventions = conventions;
   const path = writeConfig(ctx.cwd, config, flag(input.values, 'force'));
   return { path, workspaceId, folderId, folderName: folder.name, listIds: listIds ?? null, defaultListId: defaultListId ?? null, area: area ?? null };
 }

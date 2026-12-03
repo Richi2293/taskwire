@@ -6,7 +6,7 @@ import type { Backend } from './backend.ts';
 import { createClickUpBackend } from './clickup-backend.ts';
 import { createClient } from './client.ts';
 import type { Client, FetchFn, Warn } from './client.ts';
-import { ACCOUNT_NAME_HINT, CONFIG_FILE, PROVIDERS, findConfig, isAccountName, readAccount } from './config.ts';
+import { ACCOUNT_NAME_HINT, CONFIG_FILE, PROVIDERS, findConfig, isAccountName, readAccount, readSpoolwireHints } from './config.ts';
 import type { ProjectConfig, Provider } from './config.ts';
 import { createSpoolwireBackend } from './spoolwire-backend.ts';
 import { agentLabel, createSpoolwireClient } from './spoolwire-client.ts';
@@ -14,7 +14,7 @@ import { EXIT, MISSING_CONFIG_HINT, TaskwireError, configError, usageError } fro
 import { printError, printResult, printWarning } from './output.ts';
 import type { Writer } from './output.ts';
 import { groupsFilePath } from './groups.ts';
-import { accountsFilePath, checkAccountBinding, registeredOrigin } from './accounts.ts';
+import { accountRequiredError, accountsFilePath, checkAccountBinding, checkProjectServer, registeredOrigin } from './accounts.ts';
 import { addAccount, listAccounts } from './commands/accounts.ts';
 import { packageInfo } from './package-info.ts';
 import { resolveToken } from './token.ts';
@@ -143,7 +143,8 @@ Attachments (spoolwire projects only):
   taskwire attachment delete <attachment-id> --yes
 
 Global options: --pretty (human readable output), --help, --version,
-                --account <name> (use the token of that account instead of the project's)
+                --account <name> (use the token of that account instead of the project's; the setup commands
+                need it with --provider spoolwire, and follow the provider of the project's .taskwire.json)
 Output is JSON on stdout; errors and warnings are JSON lines on stderr.
 Exit codes: 0 ok, 1 provider or network error, 2 usage error, 3 configuration error.
 `;
@@ -438,15 +439,12 @@ function buildBackend(
 }
 
 // The provider given with --provider, for the setup commands that run before a config says it.
-function readProviderChoice(spec: CommandSpec, input: CommandInput, config: ProjectConfig | null): Provider | undefined {
+function readProviderChoice(spec: CommandSpec, input: CommandInput): Provider | undefined {
   const value = optString(input.values, 'provider');
   // "account add" has its own --provider: it runs without a token and never reaches a provider.
   if (value === undefined || spec.needsToken === false) return undefined;
   const provider = PROVIDERS.find((candidate) => candidate === value);
   if (provider === undefined) throw usageError(`Unknown --provider "${value}"`, `Supported providers: ${PROVIDERS.join(', ')}`);
-  if (config !== null && config.provider !== provider) {
-    throw usageError(`This project uses ${config.provider}, not ${provider}`, 'Drop --provider: the project config chooses the provider');
-  }
   return provider;
 }
 
@@ -517,18 +515,23 @@ export async function main(deps: CliDeps): Promise<number> {
     if (resolved.spec.needsConfig === true && found === null) {
       throw configError(`No ${CONFIG_FILE} found in ${deps.cwd} or its parents`, MISSING_CONFIG_HINT);
     }
-    const config = found?.config ?? null;
-    const provider = readProviderChoice(resolved.spec, input, config);
-    const account = readAccountChoice(input, config?.account, resolved.spec.needsConfig === false ? deps.cwd : null);
+    const chosen = readProviderChoice(resolved.spec, input);
+    // --provider wins over a config of another provider (lists --folder looks at any project, whatever the folder holds).
+    const config = found !== null && (chosen === undefined || found.config.provider === chosen) ? found.config : null;
+    // The commands that skip the config follow the provider of the nearest file, read leniently, so a broken file can be repaired.
+    const hints = resolved.spec.needsConfig === false && resolved.spec.needsToken !== false ? readSpoolwireHints(deps.cwd) : undefined;
+    const provider = chosen ?? config?.provider ?? (hints === undefined ? undefined : 'spoolwire');
+    const account =
+      readAccountChoice(input, config?.account, resolved.spec.needsConfig === false ? deps.cwd : null) ??
+      (provider === 'spoolwire' ? hints?.account : undefined);
     const accountsPath = accountsFilePath(deps.env);
     // Before the token is read, so a repository cannot send a key to a server the user did not register.
     let setupUrl: string | null = null;
     if (provider === 'spoolwire' && config === null) {
-      // No config yet: the server is the one registered for the account, never an address given to the command.
-      if (account === undefined) {
-        throw usageError('--provider spoolwire needs --account <name>', 'Ask the user which spoolwire account this project uses: "taskwire accounts" lists them');
-      }
+      // No valid config: the server is the one registered for the account, never an address given to the command.
+      if (account === undefined) throw accountRequiredError();
       setupUrl = registeredOrigin(accountsPath, account);
+      if (hints?.url !== undefined) checkProjectServer(account, setupUrl, hints.url);
     } else if (resolved.spec.needsToken !== false) {
       checkAccountBinding(accountsPath, config, account);
     }
@@ -542,7 +545,7 @@ export async function main(deps: CliDeps): Promise<number> {
       client,
       spoolwire,
       config,
-      configPath: found?.path ?? null,
+      configPath: config === null ? null : (found?.path ?? null),
       cwd: deps.cwd,
       groupsPath: groupsFilePath(deps.env),
       accountsPath,

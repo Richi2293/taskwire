@@ -1,6 +1,7 @@
 import type { CommandInput } from '../args.ts';
 import { optString, optStrings } from '../args.ts';
 import { AREA_HINT, normalizeArea } from '../area.ts';
+import { readArea, readConventions } from '../config.ts';
 import type { TaskConventions } from '../config.ts';
 import { usageError } from '../errors.ts';
 
@@ -25,6 +26,20 @@ export function readConventionFlags(input: CommandInput): TaskConventions {
     found[name] = value.trim();
   }
   return found;
+}
+
+// The area and the conventions of the new config: --force keeps what the existing file has, and the flags
+// replace only their own field.
+export function keepExisting(
+  cwd: string,
+  newArea: string | undefined,
+  newConventions: TaskConventions,
+): { area: string | undefined; conventions: TaskConventions | undefined } {
+  const conventions: TaskConventions = { ...readConventions(cwd), ...newConventions };
+  return {
+    area: newArea ?? readArea(cwd),
+    conventions: Object.keys(conventions).length > 0 ? conventions : undefined,
+  };
 }
 
 // The --scope-list values; isListId and invalidHint belong to the provider of the project.

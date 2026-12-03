@@ -12,14 +12,15 @@ Ask the user only for the real choices (folder, lists, language, commit of the c
      - Where to create it: https://github.com/Richi2293/taskwire/blob/main/docs/providers/clickup.md#token
      - Never ask the user to paste the token in the chat, and never print, store or log it yourself.
      - **Several accounts.** If the user has more than one account of the task system (for example one per company), ask which one this project uses and a short name for it: lowercase letters, digits and dashes, such as `acme`. Its token goes in the Keychain service `taskwire:<name>` (`security add-generic-password -a "$USER" -s taskwire:<name> -w`) or in `TASKWIRE_API_TOKEN_<NAME>` (uppercase, `-` becomes `_`). Add `--account <name>` to every command until the end of the setup, `init` included.
-   - **spoolwire.** Ask the user for the address of their server and a short name for the account: lowercase letters, digits and dashes, such as `acme`. Then the user, not you, does three things on this machine:
+   - **spoolwire.** Run `taskwire accounts` to see the accounts registered on this machine. If the project's account is listed, or the user names one that is, run `taskwire whoami --provider spoolwire --account <account>` and go on to step 3.
+   - Otherwise, ask the user for a short name for the account: lowercase letters, digits and dashes, such as `acme`. Then the user, not you, does three things on this machine:
      - creates an agent key in the spoolwire Settings;
      - saves it in the Keychain service `taskwire:<account>`, or in `TASKWIRE_API_TOKEN_<ACCOUNT>` (uppercase, `-` becomes `_`);
-     - registers the server with `taskwire account add <account> --provider spoolwire --url <url>`.
+     - registers their server with `taskwire account add <account> --provider spoolwire --url <url>`.
 
      How to create the key: https://github.com/Richi2293/taskwire/blob/main/docs/providers/spoolwire.md
-   - Never run `taskwire account add` yourself, and never ask the user to paste the key in the chat: only the user chooses which server receives a key. Stop until the user confirms.
-   - Then run `taskwire whoami --provider spoolwire --account <account>`. If it fails with exit code 3, the key or the registration is missing: tell the user and stop. Use `--provider spoolwire --account <account>` on `whoami`, `folders`, `lists --folder` and `init` until the setup ends. The server is the one registered for the account.
+   - Never run `taskwire account add` yourself, and never ask for or handle the server address or the key: only the user chooses which server receives a key. Stop until the user confirms, then run `taskwire whoami --provider spoolwire --account <account>`.
+   - If `whoami` fails with exit code 3, the key or the registration is missing: tell the user and stop. Use `--provider spoolwire --account <account>` on `whoami`, `folders`, `lists --folder` and `init` until the setup ends. The server is the one registered for the account.
 3. **Folder.** Run `taskwire folders` and show the user the folders (name, space, workspace). Ask which one holds this project's tasks. On spoolwire the folders are its projects, with no space: the id you pass to `--folder` is the project id.
 4. **Lists.** Ask whether the folder belongs to this project only, or is shared with other projects (for example one folder per company and one list per project). On spoolwire, ask the same about the project.
    - If it is shared, run `taskwire lists --folder <id>`, show the lists and ask which ones belong to this project. These become `--scope-list`.

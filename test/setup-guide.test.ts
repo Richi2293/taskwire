@@ -95,6 +95,14 @@ test('the setup guide covers ClickUp and spoolwire', () => {
   assert.match(GUIDE, /never run `taskwire account add`/i);
 });
 
+test('the spoolwire steps start from the registered accounts and never handle the server address', () => {
+  const spoolwire = GUIDE.slice(GUIDE.indexOf('**spoolwire.**'), GUIDE.indexOf('3. **Folder.**'));
+  assert.ok(spoolwire.indexOf('taskwire accounts') !== -1);
+  assert.ok(spoolwire.indexOf('taskwire accounts') < spoolwire.indexOf('taskwire whoami --provider spoolwire --account <account>'));
+  assert.ok(spoolwire.indexOf('taskwire whoami --provider spoolwire --account <account>') < spoolwire.indexOf('creates an agent key'));
+  assert.doesNotMatch(spoolwire, /address of their server|ask the user for the address/i);
+});
+
 test('HELP is provider neutral and documents --provider on the setup commands', () => {
   assert.ok(HELP.startsWith('taskwire: manage the tasks of this project (ClickUp or spoolwire)\n'));
   assert.match(HELP, /Exit codes: 0 ok, 1 provider or network error, 2 usage error, 3 configuration error\./);

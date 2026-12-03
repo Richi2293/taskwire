@@ -1,14 +1,14 @@
 import type { CommandInput } from '../args.ts';
 import { flag, optString, reqString } from '../args.ts';
-import { readArea, readConventions, readListIds, writeConfig } from '../config.ts';
-import type { SpoolwireConfig, TaskConventions } from '../config.ts';
-import { isSpoolwireListId, isSpoolwireProjectId } from '../config.ts';
+import { accountRequiredError } from '../accounts.ts';
+import { isSpoolwireListId, isSpoolwireProjectId, readListIds, writeConfig } from '../config.ts';
+import type { SpoolwireConfig } from '../config.ts';
 import { usageError } from '../errors.ts';
 import type { ListOut } from '../shape.ts';
 import { toListOut } from '../spoolwire-backend.ts';
 import type { SpoolwireList, SpoolwireMe } from '../spoolwire-types.ts';
 import type { Context, SpoolwireServer } from './context.ts';
-import { readAreaFlag, readConventionFlags, readScopeLists } from './init-flags.ts';
+import { keepExisting, readAreaFlag, readConventionFlags, readScopeLists } from './init-flags.ts';
 
 // The setup commands on spoolwire: the folders are its projects. They run before a config exists,
 // so the server is the one registered for the account (see SpoolwireServer).
@@ -47,7 +47,7 @@ export async function spoolwireProjectLists(ctx: Context, server: SpoolwireServe
 export async function initSpoolwire(ctx: Context, server: SpoolwireServer, input: CommandInput): Promise<InitResult> {
   const projectId = reqString(input.values, 'folder');
   checkProjectId(ctx, projectId);
-  if (ctx.account === null) throw usageError('--provider spoolwire needs --account <name>');
+  if (ctx.account === null) throw accountRequiredError();
   const listId = optString(input.values, 'list');
   const listsHint = `Run "taskwire lists --folder ${projectId} --provider spoolwire --account ${ctx.account}" to see the list ids`;
   if (listId !== undefined && !isSpoolwireListId(listId)) throw usageError(`Invalid list id "${listId}"`, listsHint);
@@ -83,11 +83,9 @@ export async function initSpoolwire(ctx: Context, server: SpoolwireServer, input
   };
   if (listIds !== undefined) config.listIds = listIds;
   if (defaultListId !== undefined) config.defaultListId = defaultListId;
-  // --force keeps the area and the conventions already there; the flags replace only their own field.
-  const area = newArea ?? readArea(ctx.cwd);
+  const { area, conventions } = keepExisting(ctx.cwd, newArea, newConventions);
   if (area !== undefined) config.area = area;
-  const conventions: TaskConventions = { ...readConventions(ctx.cwd), ...newConventions };
-  if (Object.keys(conventions).length > 0) config.conventions = conventions;
+  if (conventions !== undefined) config.conventions = conventions;
   const path = writeConfig(ctx.cwd, config, flag(input.values, 'force'));
   return {
     path,

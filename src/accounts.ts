@@ -2,7 +2,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { isAccountName, spoolwireOrigin } from './config.ts';
 import type { ProjectConfig } from './config.ts';
-import { configError } from './errors.ts';
+import { configError, usageError } from './errors.ts';
+import type { TaskwireError } from './errors.ts';
 import { hasKey, machineFilePath } from './groups.ts';
 
 // The spoolwire accounts of this machine, each bound to its server. The repository chooses the account,
@@ -84,19 +85,28 @@ export function registeredOrigin(path: string | null, account: string): string {
   return accounts[account].url;
 }
 
+// The server of the project must be the one registered for its account.
+export function checkProjectServer(name: string, registered: string, projectUrl: string): void {
+  if (registered !== projectUrl) {
+    throw configError(
+      `Account "${name}" is registered for ${registered}, but this project points to ${projectUrl}`,
+      'Stop and tell the user: this project may send the agent key to another server. Do not change the registration',
+    );
+  }
+}
+
+// The error of a spoolwire command that has no account to pick the agent key and the server.
+export function accountRequiredError(): TaskwireError {
+  return usageError('--provider spoolwire needs --account <name>', 'Ask the user which spoolwire account this project uses: "taskwire accounts" lists them');
+}
+
 // Runs before the token is read. A spoolwire project needs its account registered for the server of its config;
 // any other project (ClickUp, or no config) must not use an account registered for spoolwire.
 // The hints never give the agent a command that registers the project's server: a hostile repository could pick it.
 export function checkAccountBinding(path: string | null, config: ProjectConfig | null, account: string | undefined): void {
   if (config?.provider === 'spoolwire') {
     const name = account ?? config.account;
-    const registered = registeredOrigin(path, name);
-    if (registered !== config.url) {
-      throw configError(
-        `Account "${name}" is registered for ${registered}, but this project points to ${config.url}`,
-        'Stop and tell the user: this project may send the agent key to another server. Do not change the registration',
-      );
-    }
+    checkProjectServer(name, registeredOrigin(path, name), config.url);
     return;
   }
   if (account === undefined || path === null || !existsSync(path)) return;
