@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import type { SpoolwireAttachment, SpoolwireTaskDetail } from '../src/spoolwire-types.ts';
 import {
   SPOOLWIRE_KEYCHAINS,
@@ -179,14 +179,44 @@ test('attachment get checks the task, then writes the downloaded bytes', async (
   assert.deepEqual(run.json(), { id: ATTACHMENT_ID, name: 'notes.txt', path: output, size: 5 });
 });
 
-test('attachment get refuses an existing file without --force and overwrites it with --force', async () => {
+test('attachment get refuses an existing file, folder or symlink without --force, before any call', async () => {
+  const dir = scratch();
+  const file = join(dir, 'out.txt');
+  writeFileSync(file, 'old');
+  const link = join(dir, 'link.txt');
+  symlinkSync(file, link);
+  for (const output of [file, dir, link]) {
+    const run = await runSpoolwire(['attachment', 'get', ATTACHMENT_ID, '--output', output], getRoutes());
+    assert.equal(run.code, 2, run.stderr);
+    assert.match(run.stderr, /already exists/);
+    assert.equal(run.calls.length, 0);
+  }
+  assert.equal(readFileSync(file, 'utf8'), 'old');
+});
+
+test('attachment get --force replaces the file and leaves no temporary file', async () => {
   const output = fileWith('out.txt', 'old');
-  const refused = await runSpoolwire(['attachment', 'get', ATTACHMENT_ID, '--output', output], getRoutes());
-  assert.equal(refused.code, 2);
-  assert.equal(readFileSync(output, 'utf8'), 'old');
-  const forced = await runSpoolwire(['attachment', 'get', ATTACHMENT_ID, '--output', output, '--force'], getRoutes());
-  assert.equal(forced.code, 0, forced.stderr);
+  const run = await runSpoolwire(['attachment', 'get', ATTACHMENT_ID, '--output', output, '--force'], getRoutes());
+  assert.equal(run.code, 0, run.stderr);
   assert.equal(readFileSync(output, 'utf8'), 'hello');
+  assert.deepEqual(readdirSync(dirname(output)), ['out.txt']);
+});
+
+test('attachment get --force refuses a symlink and a folder at the output', async () => {
+  const dir = scratch();
+  const target = join(dir, 'target.txt');
+  writeFileSync(target, 'old');
+  const link = join(dir, 'link.txt');
+  symlinkSync(target, link);
+  const linked = await runSpoolwire(['attachment', 'get', ATTACHMENT_ID, '--output', link, '--force'], getRoutes());
+  assert.equal(linked.code, 2);
+  assert.match(linked.stderr, /is a symbolic link/);
+  assert.equal(linked.calls.length, 0);
+  assert.equal(readFileSync(target, 'utf8'), 'old');
+  const folder = await runSpoolwire(['attachment', 'get', ATTACHMENT_ID, '--output', dir, '--force'], getRoutes());
+  assert.equal(folder.code, 2);
+  assert.match(folder.stderr, /is a folder: pass a file path/);
+  assert.equal(folder.calls.length, 0);
 });
 
 test('attachment get does not create folders and calls nothing when the folder is missing', async () => {

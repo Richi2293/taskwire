@@ -151,6 +151,22 @@ test('a network failure is an API error', async () => {
   assert.equal(error.message, 'Network error calling spoolwire: connection refused');
 });
 
+// An answer whose body breaks halfway, as a dropped connection does.
+const brokenBody = (status: number): FetchFn => async () =>
+  new Response(new ReadableStream({ start: (controller) => controller.error(new Error('connection reset')) }), { status });
+
+test('a body that fails while it is read is a network error, for JSON and for downloads', async () => {
+  for (const status of [200, 500]) {
+    const { client } = withFetch(brokenBody(status), undefined, []);
+    for (const read of [client.request('GET', '/me'), client.download('/attachments/a1/content')]) {
+      const error = await rejection(read);
+      assert.equal(error.exitCode, EXIT.api);
+      assert.equal(error.message, 'Network error calling spoolwire: connection reset');
+      assert.equal(error.hint, 'Check the connection and retry');
+    }
+  }
+});
+
 test('a 429 waits Retry-After seconds once, then retries', async () => {
   const { client, calls, sleeps, warnings } = testSpoolwireClient({
     'GET /me': sequence(

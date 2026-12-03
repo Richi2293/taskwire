@@ -1,10 +1,11 @@
-import { readFileSync, statSync, writeFileSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { lstatSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import type { Stats } from 'node:fs';
 import { basename, dirname, extname, resolve } from 'node:path';
 import type { CommandInput } from '../args.ts';
 import { flag, onePositional, optString, reqString } from '../args.ts';
 import type { AttachmentOut } from '../backend.ts';
-import { usageError } from '../errors.ts';
+import { apiError, usageError } from '../errors.ts';
 import type { Context } from './context.ts';
 
 // The size spoolwire accepts for one file: a bigger one is refused here, before the upload.
@@ -73,17 +74,46 @@ export async function getAttachment(ctx: Context, input: CommandInput): Promise<
   const path = resolve(reqString(input.values, 'output'));
   const folder = dirname(path);
   if (!isFolder(folder)) throw usageError(`The folder ${folder} does not exist`, 'Create it first: taskwire does not create folders');
+  const force = flag(input.values, 'force');
+  checkOutput(path, force);
   const { attachment, bytes } = await ctx.backend.downloadAttachment(attachmentId);
-  try {
-    // "wx" fails when the file exists, so a file is overwritten only with --force.
-    writeFileSync(path, bytes, { flag: flag(input.values, 'force') ? 'w' : 'wx' });
-  } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
-      throw usageError(`${path} already exists`, 'Pass another --output, or --force to replace the file');
-    }
-    throw usageError(`Cannot write ${path}`, error instanceof Error ? error.message : undefined);
-  }
+  writeOutput(path, bytes, force);
   return { id: attachment.id, name: attachment.name, path, size: bytes.length };
+}
+
+// Refuses, before any request, an output that would not be a plain new file (or a plain file to replace with --force).
+function checkOutput(path: string, force: boolean): void {
+  let stats: Stats;
+  try {
+    stats = lstatSync(path);
+  } catch (error) {
+    if (errorCode(error) === 'ENOENT') return;
+    throw usageError(`Cannot use ${path}`, error instanceof Error ? error.message : undefined);
+  }
+  if (!force) throw usageError(`${path} already exists`, 'Pass another --output, or --force to replace the file');
+  if (stats.isSymbolicLink()) throw usageError(`${path} is a symbolic link`, 'Pass the path of the file itself');
+  if (stats.isDirectory()) throw usageError(`${path} is a folder: pass a file path`);
+}
+
+function errorCode(error: unknown): string | undefined {
+  return error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+}
+
+// Without --force "wx" fails if the file appeared since the check. With --force the bytes go to a temporary
+// file that is renamed over the target, so a failed write keeps the old file.
+function writeOutput(path: string, bytes: Uint8Array, force: boolean): void {
+  const target = force ? `${path}.${randomBytes(6).toString('hex')}.tmp` : path;
+  try {
+    writeFileSync(target, bytes, { flag: 'wx' });
+    if (force) renameSync(target, path);
+  } catch (error) {
+    if (force) rmSync(target, { force: true });
+    const code = errorCode(error);
+    const reason = error instanceof Error ? error.message : String(error);
+    if (code === 'EEXIST') throw usageError(`${path} already exists`, 'Pass another --output, or --force to replace the file');
+    if (code === 'EACCES' || code === 'EISDIR' || code === 'ENOTDIR') throw usageError(`Cannot write ${path}`, reason);
+    throw apiError(`Cannot write ${path}: ${reason}`, 'Check the free space and the permissions of the folder, then retry');
+  }
 }
 
 export async function deleteAttachment(ctx: Context, input: CommandInput): Promise<{ deleted: string; name: string }> {

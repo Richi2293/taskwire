@@ -76,6 +76,16 @@ export function createSpoolwireClient(deps: SpoolwireClientDeps): SpoolwireClien
     }
   }
 
+  // The connection can drop while the body is read, after the headers arrived.
+  async function readBody<T>(read: () => Promise<T>): Promise<T> {
+    try {
+      return await read();
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw apiError(`Network error calling spoolwire: ${reason}`, 'Check the connection and retry');
+    }
+  }
+
   // One request, retried once after a rate limit wait; a failed answer is read and turned into an error.
   async function perform(method: HttpMethod, url: string, payload: Payload): Promise<Response> {
     let response = await send(method, url, payload);
@@ -94,12 +104,12 @@ export function createSpoolwireClient(deps: SpoolwireClientDeps): SpoolwireClien
       }
     }
 
-    if (!response.ok) throw failure(response.status, await response.text());
+    if (!response.ok) throw failure(response.status, await readBody(() => response.text()));
     return response;
   }
 
   async function readJson<T>(response: Response): Promise<T> {
-    return parseSuccess(response.status, await response.text()) as T;
+    return parseSuccess(response.status, await readBody(() => response.text())) as T;
   }
 
   return {
@@ -116,7 +126,7 @@ export function createSpoolwireClient(deps: SpoolwireClientDeps): SpoolwireClien
 
     async download(path: string): Promise<Uint8Array> {
       const response = await perform('GET', buildUrl(deps.url, path), { accept: '*/*' });
-      return new Uint8Array(await response.arrayBuffer());
+      return new Uint8Array(await readBody(() => response.arrayBuffer()));
     },
   };
 }
