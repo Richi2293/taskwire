@@ -1,3 +1,4 @@
+import { copyFileSync } from 'node:fs';
 import type { CommandInput } from '../args.ts';
 import { flag, onePositional, reqString } from '../args.ts';
 import { NO_ACCOUNTS_HOME_HINT, inspectAccounts, readAccountsLeniently, writeAccounts } from '../accounts.ts';
@@ -32,7 +33,12 @@ export function addAccount(ctx: Context, input: CommandInput): { path: string } 
   if (problems.length > 0 && !force) {
     throw usageError(`${path} ${problems[0]}`, 'Pass --force to rewrite it without the entries taskwire cannot read, or fix it');
   }
-  for (const problem of problems) ctx.warn(`${path} ${problem}`, 'Dropped from the file');
+  if (problems.length > 0) {
+    // The user may want back what is dropped, so the original is kept next to the file (replacing an older copy).
+    const backup = `${path}.bak`;
+    copyFileSync(path, backup);
+    for (const problem of problems) ctx.warn(`${path} ${problem}`, `Dropped from the file; the original file is saved as ${backup}`);
+  }
   const data: AccountsFile = { accounts };
   const existing = hasKey(data.accounts, name) ? data.accounts[name] : undefined;
   if (existing !== undefined && existing.url !== url && !force) {

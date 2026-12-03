@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { accountsFilePath } from '../src/accounts.ts';
@@ -118,7 +118,7 @@ test('a broken accounts file is a config error for the check', async () => {
   assert.equal(run.code, 3);
   const { error, hint } = errorOf(run.stderr);
   assert.equal(error, `${join(home, 'accounts.json')} is not valid JSON`);
-  assert.equal(hint, `Fix or delete ${join(home, 'accounts.json')}, or run "taskwire account add <name> --provider spoolwire --url <server> --force" yourself`);
+  assert.equal(hint, `Stop and ask the user to fix or delete ${join(home, 'accounts.json')}: only the user runs "taskwire account add ... --force"`);
   assert.deepEqual(run.keychainReads, []);
 });
 
@@ -139,16 +139,31 @@ test('account add --force repairs a broken accounts file, keeping the valid entr
   assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), {
     accounts: { acme: { provider: 'spoolwire', url: 'http://localhost:3000' }, spoolwire: { provider: 'spoolwire', url: SPOOLWIRE_URL } },
   });
-  const warning = JSON.parse(forced.stderr.split('\n')[0]) as { warning: string };
+  const backup = `${path}.bak`;
+  const warning = JSON.parse(forced.stderr.split('\n')[0]) as { warning: string; hint: string };
   assert.match(warning.warning, /account "broken"/);
+  assert.equal(warning.hint, `Dropped from the file; the original file is saved as ${backup}`);
+  assert.deepEqual(JSON.parse(readFileSync(backup, 'utf8')).accounts.broken, { provider: 'spoolwire', url: 'ftp://x' });
 
   const unreadable = taskwireHome(null);
-  writeFileSync(join(unreadable, 'accounts.json'), '{ not json');
+  const unreadablePath = join(unreadable, 'accounts.json');
+  writeFileSync(unreadablePath, '{ not json');
+  writeFileSync(`${unreadablePath}.bak`, 'an older backup');
   const rewritten = await runCli([...args, '--force'], { config: null, env: { TASKWIRE_HOME: unreadable } });
   assert.equal(rewritten.code, 0, rewritten.stderr);
-  assert.deepEqual(JSON.parse(readFileSync(join(unreadable, 'accounts.json'), 'utf8')).accounts, {
+  assert.deepEqual(JSON.parse(readFileSync(unreadablePath, 'utf8')).accounts, {
     spoolwire: { provider: 'spoolwire', url: SPOOLWIRE_URL },
   });
+  assert.equal(readFileSync(`${unreadablePath}.bak`, 'utf8'), '{ not json');
+  assert.match((JSON.parse(rewritten.stderr) as { hint: string }).hint, new RegExp(`${unreadablePath}\\.bak$`));
+});
+
+test('account add on a valid file makes no backup', async () => {
+  const env = spoolwireEnv();
+  const run = await runCli(['account', 'add', 'acme', '--provider', 'spoolwire', '--url', SPOOLWIRE_URL, '--force'], { config: null, env });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(run.stderr, '');
+  assert.equal(existsSync(join(env.TASKWIRE_HOME, 'accounts.json.bak')), false);
 });
 
 test('relative TASKWIRE_HOME and XDG_CONFIG_HOME are ignored when locating the accounts file', () => {

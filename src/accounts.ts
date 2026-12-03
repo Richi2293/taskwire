@@ -22,7 +22,7 @@ export const NO_ACCOUNTS_HOME_HINT = 'Set HOME, or TASKWIRE_HOME to the folder o
 
 // No server address in it: the user, not the agent, decides where a key may go.
 function fixHint(path: string): string {
-  return `Fix or delete ${path}, or run "taskwire account add <name> --provider spoolwire --url <server> --force" yourself`;
+  return `Stop and ask the user to fix or delete ${path}: only the user runs "taskwire account add ... --force"`;
 }
 
 export function accountsFilePath(env: Record<string, string | undefined>): string | null {
