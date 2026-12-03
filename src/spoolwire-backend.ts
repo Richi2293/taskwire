@@ -347,7 +347,7 @@ function toDetail(task: SpoolwireTaskDetail): TaskDetail {
   };
 }
 
-function toListOut(list: SpoolwireList): ListOut {
+export function toListOut(list: SpoolwireList): ListOut {
   const { backlog, todo, inProgress, review, closed } = list.flow;
   return { id: list.id, name: list.name, statuses: list.statuses, flow: { backlog, todo, inProgress, review, closed } };
 }

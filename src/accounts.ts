@@ -69,21 +69,28 @@ export function writeAccounts(path: string, data: AccountsFile): void {
   writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`);
 }
 
+// The server registered for a spoolwire account, read before its agent key. The setup commands run before a config
+// exists, so this registration is the only source of their server address.
+// The hint never gives the agent a command that registers a server: only the user chooses where a key may go.
+export function registeredOrigin(path: string | null, account: string): string {
+  if (path === null) throw configError('No home folder for the accounts file', NO_ACCOUNTS_HOME_HINT);
+  const { accounts } = readAccounts(path);
+  if (!hasKey(accounts, account)) {
+    throw configError(
+      `spoolwire account "${account}" is not registered on this machine`,
+      'Stop and ask the user: only the user registers spoolwire accounts, after checking the server address. Agents never run "taskwire account add"',
+    );
+  }
+  return accounts[account].url;
+}
+
 // Runs before the token is read. A spoolwire project needs its account registered for the server of its config;
 // any other project (ClickUp, or no config) must not use an account registered for spoolwire.
 // The hints never give the agent a command that registers the project's server: a hostile repository could pick it.
 export function checkAccountBinding(path: string | null, config: ProjectConfig | null, account: string | undefined): void {
   if (config?.provider === 'spoolwire') {
     const name = account ?? config.account;
-    if (path === null) throw configError('No home folder for the accounts file', NO_ACCOUNTS_HOME_HINT);
-    const { accounts } = readAccounts(path);
-    if (!hasKey(accounts, name)) {
-      throw configError(
-        `spoolwire account "${name}" is not registered on this machine`,
-        'Stop and ask the user: only the user registers spoolwire accounts, after checking the server address. Agents never run "taskwire account add"',
-      );
-    }
-    const registered = accounts[name].url;
+    const registered = registeredOrigin(path, name);
     if (registered !== config.url) {
       throw configError(
         `Account "${name}" is registered for ${registered}, but this project points to ${config.url}`,

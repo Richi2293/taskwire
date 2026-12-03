@@ -4,13 +4,22 @@ import type { ProjectConfig } from '../config.ts';
 import { MISSING_CONFIG_HINT, configError, usageError } from '../errors.ts';
 import { NEEDS_KINDS, isNeedsKind } from '../needs.ts';
 import type { NeedsKind } from '../needs.ts';
+import type { SpoolwireClient } from '../spoolwire-client.ts';
 import type { UpdateNotice } from '../update-check.ts';
+
+export interface SpoolwireServer {
+  client: SpoolwireClient;
+  // The origin the client talks to: the one registered for the account, or the project's own, which must match it.
+  url: string;
+}
 
 export interface Context {
   // The task system of the project: every task, list, comment and checklist goes through it.
   backend: Backend;
-  // The ClickUp client, only for the ClickUp setup commands (whoami aside: folders, init, lists --folder).
+  // The ClickUp client, only for the setup commands of ClickUp projects (folders, init, lists --folder).
   client: Client;
+  // The spoolwire server and its client, only for the setup commands of spoolwire projects; null on ClickUp.
+  spoolwire: SpoolwireServer | null;
   config: ProjectConfig | null;
   // Where the config was found, to resolve paths written in it; null when the command reads no config.
   configPath: string | null;

@@ -62,6 +62,14 @@ export function isAccountName(value: string): boolean {
   return ACCOUNT_NAME.test(value);
 }
 
+export function isSpoolwireProjectId(value: string): boolean {
+  return SPOOLWIRE_PROJECT_ID.test(value);
+}
+
+export function isSpoolwireListId(value: string): boolean {
+  return SPOOLWIRE_LIST_ID.test(value);
+}
+
 export function findConfig(startDir: string): { path: string; config: ProjectConfig } | null {
   const path = findConfigPath(startDir);
   return path === null ? null : { path, config: parseConfig(readFileSync(path, 'utf8'), path) };

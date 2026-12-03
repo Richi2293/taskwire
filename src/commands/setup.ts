@@ -1,14 +1,16 @@
 import type { CommandInput } from '../args.ts';
-import { flag, optString, optStrings, reqString } from '../args.ts';
+import { flag, optString, reqString } from '../args.ts';
 import type { UserId } from '../backend.ts';
 import { findWorkspaceId } from '../clickup-backend.ts';
-import { AREA_HINT, normalizeArea } from '../area.ts';
 import { readArea, readConventions, readListIds, writeConfig } from '../config.ts';
 import type { ClickUpConfig, TaskConventions } from '../config.ts';
 import { usageError } from '../errors.ts';
 import { loadListInFolder } from '../guard.ts';
 import { projectConfig } from './context.ts';
 import type { Context } from './context.ts';
+import { readAreaFlag, readConventionFlags, readScopeLists } from './init-flags.ts';
+import { initSpoolwire, spoolwireFolders } from './setup-spoolwire.ts';
+import type { InitResult } from './setup-spoolwire.ts';
 
 interface Named {
   id: string;
@@ -22,7 +24,9 @@ export async function whoami(
   return { id: user.id, username: user.username, email: user.email, account: ctx.account };
 }
 
-export async function folders(ctx: Context): Promise<{ id: string; name: string; space: string; workspace: string }[]> {
+// On spoolwire the folders are the projects: they have no space.
+export async function folders(ctx: Context): Promise<{ id: string; name: string; space: string | null; workspace: string }[]> {
+  if (ctx.spoolwire !== null) return spoolwireFolders(ctx.spoolwire);
   const { teams } = await ctx.client.request<{ teams: Named[] }>('GET', '/team');
   const rows: { id: string; name: string; space: string; workspace: string }[] = [];
   for (const team of teams) {
@@ -37,21 +41,12 @@ export async function folders(ctx: Context): Promise<{ id: string; name: string;
   return rows;
 }
 
-interface InitResult {
-  path: string;
-  workspaceId: string;
-  folderId: string;
-  folderName: string;
-  listIds: string[] | null;
-  defaultListId: string | null;
-  area: string | null;
-}
-
 export async function init(ctx: Context, input: CommandInput): Promise<InitResult> {
+  if (ctx.spoolwire !== null) return initSpoolwire(ctx, ctx.spoolwire, input);
   const folderId = reqString(input.values, 'folder');
   if (!/^\d+$/.test(folderId)) throw usageError(`Invalid folder id "${folderId}"`, 'Run "taskwire folders" to see the ids');
   const listId = optString(input.values, 'list');
-  const scopeListIds = readScopeLists(input, listId);
+  const scopeListIds = readScopeLists(input, listId, (id) => /^\d+$/.test(id), 'Run "taskwire lists" to see the list ids');
   const newConventions = readConventionFlags(input);
   const newArea = readAreaFlag(input);
   const folder = await ctx.client.request<Named & { space: { id: string } }>('GET', `/folder/${folderId}`);
@@ -79,41 +74,6 @@ export async function init(ctx: Context, input: CommandInput): Promise<InitResul
   if (Object.keys(conventions).length > 0) config.conventions = conventions;
   const path = writeConfig(ctx.cwd, config, flag(input.values, 'force'));
   return { path, workspaceId, folderId, folderName: folder.name, listIds: listIds ?? null, defaultListId: defaultListId ?? null, area: area ?? null };
-}
-
-// The --area value, checked before any network call.
-function readAreaFlag(input: CommandInput): string | undefined {
-  const value = optString(input.values, 'area');
-  if (value === undefined) return undefined;
-  const area = normalizeArea(value);
-  if (area === null) throw usageError(`Invalid --area "${value}"`, AREA_HINT);
-  return area;
-}
-
-// The --language and --instructions values, checked before any network call.
-function readConventionFlags(input: CommandInput): TaskConventions {
-  const found: TaskConventions = {};
-  for (const name of ['language', 'instructions'] as const) {
-    const value = optString(input.values, name);
-    if (value === undefined) continue;
-    if (value.trim() === '') throw usageError(`--${name} cannot be empty`);
-    found[name] = value.trim();
-  }
-  return found;
-}
-
-// The --scope-list values, checked before any network call.
-function readScopeLists(input: CommandInput, listId: string | undefined): string[] | undefined {
-  const ids = optStrings(input.values, 'scope-list');
-  if (ids.length === 0) return undefined;
-  for (const id of ids) {
-    if (!/^\d+$/.test(id)) throw usageError(`Invalid list id "${id}"`, 'Run "taskwire lists" to see the list ids');
-  }
-  if (new Set(ids).size !== ids.length) throw usageError('The same --scope-list is given twice');
-  if (listId !== undefined && !ids.includes(listId)) {
-    throw usageError(`The default list ${listId} is not one of the --scope-list lists`, 'Add it with --scope-list or pick one of them');
-  }
-  return ids;
 }
 
 export const DEFAULT_LANGUAGE = 'English';

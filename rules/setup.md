@@ -5,14 +5,23 @@ Follow these steps in order to connect this project to its place in the task sys
 Ask the user only for the real choices (folder, lists, language, commit of the config) and for the token. Do everything else yourself, and do not ask again for what the user already told you.
 
 1. **Already configured.** If `configured` in the output of `taskwire setup` is not `null`, the project already has a `.taskwire.json`: do not run `init` again. Tell the user where it is (it may be in a parent folder, shared with other projects), check step 7, and ask whether they want to change anything before touching it.
-2. **Token.** Run `taskwire whoami`. If it fails with exit code 3, there is no token: tell the user to store it themselves, then stop until they confirm.
-   - On macOS, in the Keychain: `security add-generic-password -a "$USER" -s taskwire -w` (it asks for the token).
-   - Elsewhere, in the `TASKWIRE_API_TOKEN` environment variable.
-   - Where to create it: https://github.com/Richi2293/taskwire/blob/main/docs/providers/clickup.md#token
-   - Never ask the user to paste the token in the chat, and never print, store or log it yourself.
-   - **Several accounts.** If the user has more than one account of the task system (for example one per company), ask which one this project uses and a short name for it: lowercase letters, digits and dashes, such as `acme`. Its token goes in the Keychain service `taskwire:<name>` (`security add-generic-password -a "$USER" -s taskwire:<name> -w`) or in `TASKWIRE_API_TOKEN_<NAME>` (uppercase, `-` becomes `_`). Add `--account <name>` to every command until the end of the setup, `init` included.
-3. **Folder.** Run `taskwire folders` and show the user the folders (name, space, workspace). Ask which one holds this project's tasks.
-4. **Lists.** Ask whether the folder belongs to this project only, or is shared with other projects (for example one folder per company and one list per project).
+2. **Token.** Ask which task system this project uses, ClickUp or spoolwire, unless the user already said.
+   - **ClickUp.** Run `taskwire whoami`. If it fails with exit code 3, there is no token: tell the user to store it themselves, then stop until they confirm.
+     - On macOS, in the Keychain: `security add-generic-password -a "$USER" -s taskwire -w` (it asks for the token).
+     - Elsewhere, in the `TASKWIRE_API_TOKEN` environment variable.
+     - Where to create it: https://github.com/Richi2293/taskwire/blob/main/docs/providers/clickup.md#token
+     - Never ask the user to paste the token in the chat, and never print, store or log it yourself.
+     - **Several accounts.** If the user has more than one account of the task system (for example one per company), ask which one this project uses and a short name for it: lowercase letters, digits and dashes, such as `acme`. Its token goes in the Keychain service `taskwire:<name>` (`security add-generic-password -a "$USER" -s taskwire:<name> -w`) or in `TASKWIRE_API_TOKEN_<NAME>` (uppercase, `-` becomes `_`). Add `--account <name>` to every command until the end of the setup, `init` included.
+   - **spoolwire.** Ask the user for the address of their server and a short name for the account: lowercase letters, digits and dashes, such as `acme`. Then the user, not you, does three things on this machine:
+     - creates an agent key in the spoolwire Settings;
+     - saves it in the Keychain service `taskwire:<account>`, or in `TASKWIRE_API_TOKEN_<ACCOUNT>` (uppercase, `-` becomes `_`);
+     - registers the server with `taskwire account add <account> --provider spoolwire --url <url>`.
+
+     How to create the key: https://github.com/Richi2293/taskwire/blob/main/docs/providers/spoolwire.md
+   - Never run `taskwire account add` yourself, and never ask the user to paste the key in the chat: only the user chooses which server receives a key. Stop until the user confirms.
+   - Then run `taskwire whoami --provider spoolwire --account <account>`. If it fails with exit code 3, the key or the registration is missing: tell the user and stop. Use `--provider spoolwire --account <account>` on `whoami`, `folders`, `lists --folder` and `init` until the setup ends. The server is the one registered for the account.
+3. **Folder.** Run `taskwire folders` and show the user the folders (name, space, workspace). Ask which one holds this project's tasks. On spoolwire the folders are its projects, with no space: the id you pass to `--folder` is the project id.
+4. **Lists.** Ask whether the folder belongs to this project only, or is shared with other projects (for example one folder per company and one list per project). On spoolwire, ask the same about the project.
    - If it is shared, run `taskwire lists --folder <id>`, show the lists and ask which ones belong to this project. These become `--scope-list`.
    - Ask which list new tasks go to by default (`--list`). With a single project list, that list is already the default.
    - Ask whether other projects (for example the backend, the frontend or the app of the same product) share this project's task list. If they do, ask the short tag of this project's tasks, such as `be`, `fe` or `mobile`: it becomes `--area`. Use the same tag the other projects already use for their tasks, if any. Skip it for a monorepo with a single `.taskwire.json`. Ask also where the other projects are on this machine and which kinds of work without code share the list (servers, marketing, customer feedback): you record them as a group in step 9.
@@ -22,6 +31,8 @@ Ask the user only for the real choices (folder, lists, language, commit of the c
    ```
    taskwire init --folder <id> [--scope-list <id>]... [--list <id>] [--language <language>] [--instructions <text>] [--area <tag>] [--account <name>]
    ```
+
+   For spoolwire, add `--provider spoolwire --account <account>`: `init` writes the registered server and the workspace of the key in `.taskwire.json`.
 
    If it fails with exit code 2 because the config exists and the user asked to replace it, add `--force`.
 7. **AGENTS.md.** Put the `agentsBlock` of `taskwire setup` in the project's `AGENTS.md`, as it is.

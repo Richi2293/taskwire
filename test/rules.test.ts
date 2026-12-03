@@ -176,6 +176,14 @@ test('rules --pretty shows the update right after the title', async () => {
   ));
 });
 
+test('the default rules explain the attachments, and that ClickUp projects use comments instead', () => {
+  assert.match(DEFAULT_RULES, /^## Attachments$/m);
+  assert.match(DEFAULT_RULES, /taskwire attachment add/);
+  assert.match(DEFAULT_RULES, /screenshots/);
+  assert.match(DEFAULT_RULES, /ClickUp projects/);
+  assert.match(DEFAULT_RULES, /describe the evidence in a comment/);
+});
+
 test('the default rules say what to do with an update notice', () => {
   assert.match(DEFAULT_RULES, /If `taskwire rules` reports an `update`, tell the user and ask before running its `command`/);
 });
