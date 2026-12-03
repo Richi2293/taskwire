@@ -39,6 +39,8 @@ export interface ClickUpConfig extends BaseConfig {
 
 export interface SpoolwireConfig extends BaseConfig {
   provider: 'spoolwire';
+  // Required: the account registered on this machine for the server at url (see accounts.ts).
+  account: string;
   // The address of the server: https, or http for localhost only, without a trailing slash.
   url: string;
   workspaceId: string;
@@ -123,15 +125,20 @@ function parseSpoolwire(raw: Record<string, unknown>, path: string): SpoolwireCo
   if (raw.needsTags !== undefined) {
     throw configError(`${path}: "needsTags" is not used by spoolwire: needs is a field there`);
   }
+  // The account binds the agent key to the server registered on this machine, so a repository cannot pick the server.
+  if (raw.account === undefined) {
+    throw configError(
+      `${path}: "account" is required for spoolwire projects: it names the agent key in the Keychain`,
+      'Example: "account": "spoolwire". Register it on this machine with "taskwire account add <name> --provider spoolwire --url <url>"',
+    );
+  }
   const config: SpoolwireConfig = {
     provider: 'spoolwire',
+    account: parseAccount(raw.account, path),
     url: parseUrl(raw.url, path),
     workspaceId: checkSpoolwireId(raw.workspaceId, SPOOLWIRE_WORKSPACE_ID, 'workspaceId', path),
     projectId: checkSpoolwireId(raw.projectId, SPOOLWIRE_PROJECT_ID, 'projectId', path),
   };
-  if (raw.account !== undefined) {
-    config.account = parseAccount(raw.account, path);
-  }
   parseLists(config, raw, path);
   if (raw.area !== undefined) {
     config.area = parseArea(raw.area, path);
@@ -158,22 +165,29 @@ function parseConventionsField(config: ProjectConfig, raw: Record<string, unknow
   if (Object.keys(parsed).length > 0) config.conventions = parsed;
 }
 
-// https, or http for localhost only. The server lives at the root, so a path, query or fragment is a mistake.
 function parseUrl(value: unknown, path: string): string {
-  const invalid = () => configError(
-    `${path}: "url" must be the address of the spoolwire server`,
-    'Example: "url": "https://tasks.example.com". Use https, or http for localhost only',
-  );
-  if (typeof value !== 'string' || value !== value.trim() || value.includes('?') || value.includes('#')) throw invalid();
+  const origin = spoolwireOrigin(value);
+  if (origin === null) {
+    throw configError(`${path}: "url" must be the address of the spoolwire server`, `Example: "url": "https://tasks.example.com". ${SPOOLWIRE_URL_RULE}`);
+  }
+  return origin;
+}
+
+export const SPOOLWIRE_URL_RULE = 'Use https, or http for localhost only';
+
+// The origin of a spoolwire server address, or null when it is not one: https, or http for localhost only.
+// The server lives at the root, so a path, query or fragment is a mistake.
+export function spoolwireOrigin(value: unknown): string | null {
+  if (typeof value !== 'string' || value !== value.trim() || value.includes('?') || value.includes('#')) return null;
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    throw invalid();
+    return null;
   }
   const local = url.hostname === 'localhost' || url.hostname === '127.0.0.1';
   const secure = url.protocol === 'https:' || (url.protocol === 'http:' && local);
-  if (!secure || url.username !== '' || url.password !== '' || url.pathname !== '/') throw invalid();
+  if (!secure || url.username !== '' || url.password !== '' || url.pathname !== '/') return null;
   return url.origin;
 }
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FOLDER_ID, LIST_ID, runCli } from './helpers.ts';
+import { FOLDER_ID, LIST_ID, runCli, taskwireHome } from './helpers.ts';
 
 // A project folder with the given .taskwire.json, to read the file back after the command.
 function projectDir(config: Record<string, unknown>): string {
@@ -44,7 +44,11 @@ test('project of a spoolwire project has folderId null plus projectId and url', 
     provider: 'spoolwire', account: 'acme', url: 'https://tasks.example.com', workspaceId: 'wabcdefabcdef', projectId: 'pabcdefabcdef',
     listIds: ['labcdefabcdef'], defaultListId: 'labcdefabcdef', area: 'web',
   };
-  const run = await runCli(['project'], { cwd: projectDir(config), keychains: { 'taskwire:acme': 'sw_secret' } });
+  const run = await runCli(['project'], {
+    cwd: projectDir(config),
+    keychains: { 'taskwire:acme': 'sw_secret' },
+    env: { TASKWIRE_HOME: taskwireHome({ acme: { provider: 'spoolwire', url: 'https://tasks.example.com' } }) },
+  });
   assert.equal(run.code, 0);
   assert.deepEqual(run.json(), {
     provider: 'spoolwire',
@@ -86,9 +90,13 @@ test('area set rewrites a full ClickUp config byte for byte, changing only the a
 });
 
 test('area set keeps a spoolwire project in its fixed key order', async () => {
-  const config = { provider: 'spoolwire', url: 'http://localhost:3000', workspaceId: 'wabcdefabcdef', projectId: 'pabcdefabcdef' };
+  const config = { provider: 'spoolwire', account: 'acme', url: 'http://localhost:3000', workspaceId: 'wabcdefabcdef', projectId: 'pabcdefabcdef' };
   const cwd = projectDir(config);
-  const run = await runCli(['area', 'set', 'web'], { cwd, keychains: { taskwire: 'sw_secret' } });
+  const run = await runCli(['area', 'set', 'web'], {
+    cwd,
+    keychains: { 'taskwire:acme': 'sw_secret' },
+    env: { TASKWIRE_HOME: taskwireHome({ acme: { provider: 'spoolwire', url: 'http://localhost:3000' } }) },
+  });
   assert.equal(run.code, 0);
   assert.deepEqual(readConfigFile(cwd), { ...config, area: 'web' });
 });

@@ -132,15 +132,31 @@ export const SPOOLWIRE_OTHER_PROJECT_ID = 'pbcdefabcdefa';
 export const SPOOLWIRE_LIST_ID = 'labcdefabcdef';
 export const SPOOLWIRE_OTHER_LIST_ID = 'lbcdefabcdefa';
 export const SPOOLWIRE_TASKS_PATH = `/projects/${SPOOLWIRE_PROJECT_ID}/tasks`;
+export const SPOOLWIRE_ACCOUNT = 'spoolwire';
+// The Keychain of a machine with the agent key of the spoolwire account.
+export const SPOOLWIRE_KEYCHAINS = { [`taskwire:${SPOOLWIRE_ACCOUNT}`]: SPOOLWIRE_KEY };
 
 export function spoolwireConfig(overrides: Partial<SpoolwireConfig> = {}): SpoolwireConfig {
   return {
     provider: 'spoolwire',
+    account: SPOOLWIRE_ACCOUNT,
     url: SPOOLWIRE_URL,
     workspaceId: SPOOLWIRE_WORKSPACE_ID,
     projectId: SPOOLWIRE_PROJECT_ID,
     ...overrides,
   };
+}
+
+// A temporary TASKWIRE_HOME holding the given accounts file; null writes no file.
+export function taskwireHome(accounts: Record<string, unknown> | null = {}): string {
+  const home = mkdtempSync(join(tmpdir(), 'taskwire-home-'));
+  if (accounts !== null) writeFileSync(join(home, 'accounts.json'), JSON.stringify({ accounts }));
+  return home;
+}
+
+// The environment of a machine where the spoolwire account is registered for SPOOLWIRE_URL.
+export function spoolwireEnv(extra: Record<string, string> = {}): Record<string, string> {
+  return { TASKWIRE_HOME: taskwireHome({ [SPOOLWIRE_ACCOUNT]: { provider: 'spoolwire', url: SPOOLWIRE_URL } }), ...extra };
 }
 
 export function spoolwireTask(overrides: Partial<SpoolwireTask> = {}): SpoolwireTask {
@@ -182,6 +198,8 @@ export interface CliRun {
   calls: FakeCall[];
   cwd: string;
   json: () => unknown;
+  // The Keychain services the command read, in order.
+  keychainReads: string[];
 }
 
 export async function runCli(
@@ -209,6 +227,7 @@ export async function runCli(
   const out: string[] = [];
   const err: string[] = [];
   const keychain = options.keychain === undefined ? 'pk_test_token' : options.keychain;
+  const keychainReads: string[] = [];
   const code = await main({
     argv,
     env: options.env ?? {},
@@ -218,9 +237,11 @@ export async function runCli(
     fetch,
     sleep: async () => {},
     now: () => 0,
-    readKeychain: (service) =>
-      options.keychains !== undefined ? (options.keychains[service] ?? null) : service === 'taskwire' ? keychain : null,
+    readKeychain: (service) => {
+      keychainReads.push(service);
+      return options.keychains !== undefined ? (options.keychains[service] ?? null) : service === 'taskwire' ? keychain : null;
+    },
   });
   const stdout = out.join('');
-  return { code, stdout, stderr: err.join(''), calls, cwd, json: () => JSON.parse(stdout) };
+  return { code, stdout, stderr: err.join(''), calls, cwd, json: () => JSON.parse(stdout), keychainReads };
 }

@@ -159,7 +159,9 @@ const LIST_A = 'labcdefabcdef';
 const LIST_B = 'l234567234567';
 
 function spoolwireText(extra: Record<string, unknown> = {}, base: Record<string, unknown> = {}): string {
-  return JSON.stringify({ provider: 'spoolwire', url: 'https://tasks.example.com', workspaceId: WORKSPACE, projectId: PROJECT, ...base, ...extra });
+  return JSON.stringify({
+    provider: 'spoolwire', account: 'acme', url: 'https://tasks.example.com', workspaceId: WORKSPACE, projectId: PROJECT, ...base, ...extra,
+  });
 }
 
 const isConfigError = (e: unknown): boolean => e instanceof TaskwireError && e.exitCode === 3;
@@ -181,12 +183,19 @@ test('parses a spoolwire project with every optional field', () => {
   });
 });
 
-test('a spoolwire project needs url, workspaceId and projectId', () => {
-  for (const key of ['url', 'workspaceId', 'projectId']) {
+test('a spoolwire project needs account, url, workspaceId and projectId', () => {
+  for (const key of ['account', 'url', 'workspaceId', 'projectId']) {
     const data: Record<string, unknown> = JSON.parse(spoolwireText());
     delete data[key];
     assert.throws(() => parseConfig(JSON.stringify(data), '/x'), (e: unknown) => isConfigError(e) && (e as TaskwireError).message.includes(key), key);
   }
+});
+
+test('a spoolwire project without an account says why it needs one', () => {
+  const data: Record<string, unknown> = JSON.parse(spoolwireText());
+  delete data.account;
+  assert.throws(() => parseConfig(JSON.stringify(data), '/x'), (e: unknown) =>
+    isConfigError(e) && (e as TaskwireError).message === '/x: "account" is required for spoolwire projects: it names the agent key in the Keychain');
 });
 
 test('spoolwire ids must have the right prefix and shape', () => {
@@ -290,10 +299,10 @@ test('writeConfig writes a spoolwire project with its keys in a fixed order', ()
   assert.deepEqual(Object.keys(JSON.parse(readFileSync(path, 'utf8'))), [
     'provider', 'account', 'url', 'workspaceId', 'projectId', 'listIds', 'defaultListId', 'area', 'conventions',
   ]);
-  const minimal = writeConfig(dir, { provider: 'spoolwire', url: 'http://localhost:3000', workspaceId: WORKSPACE, projectId: PROJECT }, true);
+  const minimal = writeConfig(dir, { provider: 'spoolwire', account: 'acme', url: 'http://localhost:3000', workspaceId: WORKSPACE, projectId: PROJECT }, true);
   assert.equal(
     readFileSync(minimal, 'utf8'),
-    `{\n  "provider": "spoolwire",\n  "url": "http://localhost:3000",\n  "workspaceId": "${WORKSPACE}",\n  "projectId": "${PROJECT}"\n}\n`,
+    `{\n  "provider": "spoolwire",\n  "account": "acme",\n  "url": "http://localhost:3000",\n  "workspaceId": "${WORKSPACE}",\n  "projectId": "${PROJECT}"\n}\n`,
   );
 });
 

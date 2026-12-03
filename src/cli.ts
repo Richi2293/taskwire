@@ -14,6 +14,8 @@ import { EXIT, MISSING_CONFIG_HINT, TaskwireError, configError, usageError } fro
 import { printError, printResult, printWarning } from './output.ts';
 import type { Writer } from './output.ts';
 import { groupsFilePath } from './groups.ts';
+import { accountsFilePath, checkAccountBinding } from './accounts.ts';
+import { addAccount, listAccounts } from './commands/accounts.ts';
 import { packageInfo } from './package-info.ts';
 import { resolveToken } from './token.ts';
 import type { KeychainReader } from './token.ts';
@@ -63,6 +65,10 @@ export const HELP = `taskwire: manage the tasks of this project (provider: Click
 
 Setup:
   taskwire setup                  how an agent sets up taskwire in this project (guide and AGENTS.md block)
+  taskwire account add <name> --provider spoolwire --url <url> [--force]
+                  registers a spoolwire account on this machine: its agent key goes only to that server,
+                  --force points an account to another server
+  taskwire accounts               the accounts registered on this machine
   taskwire whoami
   taskwire folders
   taskwire init --folder <id> [--scope-list <id>]... [--list <id>] [--language <l>] [--instructions <text>]
@@ -143,6 +149,14 @@ export const COMMANDS: Record<string, CommandSpec> = {
     run: (ctx) => setup(ctx),
     formatPretty: (result) => formatSetup(result as SetupOut),
   },
+  'account add': {
+    options: { provider: { type: 'string' }, url: { type: 'string' }, force: { type: 'boolean' } },
+    positionals: 1,
+    needsConfig: false,
+    needsToken: false,
+    run: async (ctx, input) => addAccount(ctx, input),
+  },
+  accounts: { options: {}, positionals: 0, needsConfig: false, needsToken: false, run: async (ctx) => listAccounts(ctx) },
   whoami: { options: {}, positionals: 0, needsConfig: false, run: (ctx) => whoami(ctx) },
   folders: { options: {}, positionals: 0, needsConfig: false, run: (ctx) => folders(ctx) },
   init: {
@@ -447,6 +461,9 @@ export async function main(deps: CliDeps): Promise<number> {
       throw configError(`No ${CONFIG_FILE} found in ${deps.cwd} or its parents`, MISSING_CONFIG_HINT);
     }
     const account = readAccountChoice(input, found?.config.account, resolved.spec.needsConfig === false ? deps.cwd : null);
+    const accountsPath = accountsFilePath(deps.env);
+    // Before the token is read, so a repository cannot send a key to a server the user did not register.
+    if (resolved.spec.needsToken !== false) checkAccountBinding(accountsPath, found?.config ?? null, account);
     token = resolved.spec.needsToken === false ? undefined : resolveToken(deps.readKeychain, deps.env, process.platform, account, found?.config.provider);
     const secrets = token === undefined ? [] : [token];
     const warn = (message: string, hint?: string) => printWarning(deps.stderr, message, hint, secrets);
@@ -459,6 +476,7 @@ export async function main(deps: CliDeps): Promise<number> {
       configPath: found?.path ?? null,
       cwd: deps.cwd,
       groupsPath: groupsFilePath(deps.env),
+      accountsPath,
       account: account ?? null,
       warn,
       checkUpdate: () => checkForUpdate({ fetch: deps.fetch, now: deps.now, env: deps.env }, packageInfo()),

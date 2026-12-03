@@ -17,6 +17,8 @@ export interface Context {
   cwd: string;
   // The groups file of this machine (see groups.ts); null when no home folder is known.
   groupsPath: string | null;
+  // The accounts file of this machine (see accounts.ts); null when no home folder is known.
+  accountsPath: string | null;
   // The account whose token the command uses (--account, or the project's); null for the default token.
   account: string | null;
   warn: Warn;

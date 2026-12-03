@@ -5,6 +5,7 @@ import type { SpoolwireConfig } from '../src/config.ts';
 import type { SpoolwireTaskDetail } from '../src/spoolwire-types.ts';
 import {
   SPOOLWIRE_KEY,
+  SPOOLWIRE_KEYCHAINS,
   SPOOLWIRE_LIST_ID,
   SPOOLWIRE_OTHER_LIST_ID,
   SPOOLWIRE_OTHER_PROJECT_ID,
@@ -16,6 +17,7 @@ import {
   rawTask,
   runCli,
   spoolwireConfig,
+  spoolwireEnv,
   spoolwireList,
   spoolwireTask,
 } from './helpers.ts';
@@ -31,7 +33,7 @@ function runSpoolwire(
   routes: Record<string, Route>,
   options: { config?: Partial<SpoolwireConfig>; env?: Record<string, string> } = {},
 ) {
-  return runCli(argv, { routes, config: spoolwireConfig(options.config), keychain: SPOOLWIRE_KEY, env: options.env });
+  return runCli(argv, { routes, config: spoolwireConfig(options.config), keychains: SPOOLWIRE_KEYCHAINS, env: spoolwireEnv(options.env) });
 }
 
 function detail(overrides: Partial<SpoolwireTaskDetail> = {}): SpoolwireTaskDetail {
