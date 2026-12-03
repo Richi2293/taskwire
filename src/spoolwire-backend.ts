@@ -1,0 +1,183 @@
+import { normalizeTaskId } from './backend.ts';
+import type { Backend, TaskQuery } from './backend.ts';
+import type { Client, QueryValue, Warn } from './client.ts';
+import type { ProjectConfig, SpoolwireConfig } from './config.ts';
+import { localMidnightMs, msToLocalIso } from './dates.ts';
+import { MISSING_CONFIG_HINT, configError, usageError } from './errors.ts';
+import type { TaskwireError } from './errors.ts';
+import type { ListOut, TaskDetail, TaskSummary } from './shape.ts';
+import type { SpoolwireList, SpoolwireMe, SpoolwireTask, SpoolwireTaskDetail, SpoolwireTaskPage } from './spoolwire-types.ts';
+
+export const MAX_PAGES = 50;
+const PAGE_SIZE = 200;
+const USER_ID = /^u[a-z2-7]{12}$/;
+
+export function createSpoolwireBackend(client: Client, config: ProjectConfig | null, warn: Warn): Backend {
+  const project = (): SpoolwireConfig => {
+    if (config === null) throw configError('No .taskwire.json found for this project', MISSING_CONFIG_HINT);
+    if (config.provider !== 'spoolwire') throw configError(`This project uses ${config.provider}, not spoolwire`);
+    return config;
+  };
+
+  // A list of this project and, when the config sets listIds, one of those lists.
+  const loadList = async (id: string): Promise<SpoolwireList> => {
+    const { projectId, listIds } = project();
+    const list = await client.request<SpoolwireList>('GET', `/lists/${encodeURIComponent(id)}`);
+    if (list.projectId !== projectId) throw configError(`List ${id} is outside this project`, `Expected project ${projectId}, found ${list.projectId}`);
+    if (listIds !== undefined && !listIds.includes(list.id)) throw outsideLists(`List ${id}`, listIds, list.id, list.name);
+    return list;
+  };
+
+  const loadTask = async (taskId: string, commentLimit?: number): Promise<SpoolwireTaskDetail> => {
+    const id = normalizeTaskId(taskId);
+    const { projectId, listIds } = project();
+    const task = await client.request<SpoolwireTaskDetail>('GET', `/tasks/${encodeURIComponent(id)}`, {
+      query: { comments: commentLimit },
+    });
+    if (task.projectId !== projectId) throw configError(`Task ${id} is outside this project`, `Expected project ${projectId}, found ${task.projectId}`);
+    if (listIds !== undefined && !listIds.includes(task.list.id)) throw outsideLists(`Task ${id}`, listIds, task.list.id, task.list.name);
+    return task;
+  };
+
+  const searchTasks = async (query: TaskQuery): Promise<TaskSummary[]> => {
+    const { projectId, listIds } = project();
+    const { limit, keep } = query;
+    if (query.assignee !== undefined && query.assignee !== 'me' && !USER_ID.test(query.assignee)) {
+      throw usageError(`Invalid assignee "${query.assignee}"`, 'Use "me" or a spoolwire user id');
+    }
+    if (query.listId !== undefined) await loadList(query.listId);
+    const filters: Record<string, QueryValue | undefined> = {
+      list: query.listId,
+      status: query.status,
+      tag: query.tags,
+      assignee: query.assignee,
+      needs: query.needs,
+      includeClosed: query.includeClosed ? true : undefined,
+      topLevel: query.topLevel ? true : undefined,
+      search: query.words?.join(' '),
+      dueBefore: query.dueBefore,
+      dueAfter: query.dueAfter,
+      limit: PAGE_SIZE,
+    };
+
+    let read = 0;
+    const found: SpoolwireTask[] = [];
+    let cursor: string | null = null;
+    let complete = false;
+    for (let page = 0; page < MAX_PAGES && !complete && found.length < limit; page++) {
+      const response: SpoolwireTaskPage = await client.request<SpoolwireTaskPage>('GET', `/projects/${projectId}/tasks`, {
+        query: { ...filters, cursor: cursor ?? undefined },
+      });
+      read += response.tasks.length;
+      // The API filters by one list at most, so the lists of listIds are kept here.
+      const owned = listIds === undefined ? response.tasks : response.tasks.filter((task) => listIds.includes(task.list.id));
+      // Filtered here, so that the area adds to --tag instead of widening it.
+      found.push(...(keep === null ? owned : owned.filter((task) => keep(task.tags))));
+      cursor = response.nextCursor;
+      complete = cursor === null;
+    }
+    if (!complete && found.length < limit) warn(`Stopped after ${read} tasks, there may be more`, query.truncatedHint);
+    return found.slice(0, limit).map(toSummary);
+  };
+
+  return {
+    provider: 'spoolwire',
+
+    async whoami() {
+      const { user } = await client.request<SpoolwireMe>('GET', '/me');
+      return { id: user.id, username: user.name, email: user.email };
+    },
+
+    async lists() {
+      const { projectId, listIds } = project();
+      const { lists } = await client.request<{ lists: SpoolwireList[] }>('GET', `/projects/${projectId}/lists`);
+      return (listIds === undefined ? lists : lists.filter((list) => listIds.includes(list.id))).map(toListOut);
+    },
+
+    tasks: searchTasks,
+
+    async task(id, commentLimit) {
+      return toDetail(await loadTask(id, commentLimit));
+    },
+
+    createList: notYet,
+    createTask: notYet,
+    updateTask: notYet,
+    deleteTask: notYet,
+    addComment: notYet,
+    updateComment: notYet,
+    addChecklist: notYet,
+    addChecklistItems: notYet,
+    updateChecklistItem: notYet,
+    removeChecklistItem: notYet,
+    changeDependency: notYet,
+    addAttachment: notYet,
+    listAttachments: notYet,
+    downloadAttachment: notYet,
+    deleteAttachment: notYet,
+  };
+}
+
+// The write commands come with the next steps of the spoolwire provider.
+function notYet(): Promise<never> {
+  return Promise.reject(usageError('This command is not available on spoolwire yet', 'Use the spoolwire web app for now'));
+}
+
+function outsideLists(subject: string, listIds: readonly string[], foundId: string, foundName: string): TaskwireError {
+  return configError(
+    `${subject} is outside this project's lists`,
+    `Expected one of ${listIds.join(', ')}, found ${foundId} (${foundName}). The project lists are "listIds" in .taskwire.json`,
+  );
+}
+
+// spoolwire stores due days; taskwire prints local midnight of that day, as for ClickUp.
+function dueOut(day: string | null): string | null {
+  return day === null ? null : msToLocalIso(localMidnightMs(day));
+}
+
+// The keys in the order of the ClickUp output, without the spoolwire-only fields (projectId, createdAt).
+export function toSummary(task: SpoolwireTask): TaskSummary {
+  return {
+    id: task.id,
+    name: task.name,
+    status: task.status,
+    priority: task.priority,
+    tags: task.tags,
+    needs: task.needs,
+    assignees: task.assignees.map((user) => ({ id: user.id, username: user.username })),
+    due: dueOut(task.due),
+    list: { id: task.list.id, name: task.list.name },
+    parent: task.parent,
+    blockedBy: task.blockedBy,
+    url: task.url,
+    updatedAt: task.updatedAt,
+  };
+}
+
+// Without the attachments and the comment agent, which the ClickUp output does not have.
+function toDetail(task: SpoolwireTaskDetail): TaskDetail {
+  return {
+    ...toSummary(task),
+    description: task.description,
+    subtasks: task.subtasks.map(toSummary),
+    checklists: task.checklists.map((checklist) => ({
+      id: checklist.id,
+      name: checklist.name,
+      items: checklist.items.map((item) => ({ id: item.id, name: item.name, resolved: item.resolved })),
+    })),
+    dependencies: { blockedBy: task.dependencies.blockedBy, blocking: task.dependencies.blocking },
+    comments: task.comments.map((comment) => ({
+      id: comment.id,
+      author: comment.author,
+      date: comment.date,
+      text: comment.text,
+      resolved: comment.resolved,
+      assignee: comment.assignee === null ? null : { id: comment.assignee.id, username: comment.assignee.username },
+    })),
+  };
+}
+
+function toListOut(list: SpoolwireList): ListOut {
+  const { backlog, todo, inProgress, review, closed } = list.flow;
+  return { id: list.id, name: list.name, statuses: list.statuses, flow: { backlog, todo, inProgress, review, closed } };
+}

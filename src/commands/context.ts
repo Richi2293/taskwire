@@ -38,7 +38,7 @@ export function parsePriority(value: string): Priority {
   return priority;
 }
 
-// ClickUp stores tag names in lowercase: any other spelling finds no task and removes nothing, without an error.
+// Both providers store tag names in lowercase: any other spelling finds no task and removes nothing, without an error.
 export function tagNames(values: string[]): string[] {
   return values.map((value) => value.toLowerCase());
 }

@@ -5,8 +5,11 @@ import { flag, optString } from './args.ts';
 import type { Backend } from './backend.ts';
 import { createClickUpBackend } from './clickup-backend.ts';
 import { createClient } from './client.ts';
-import type { Client, FetchFn } from './client.ts';
+import type { Client, FetchFn, Warn } from './client.ts';
 import { ACCOUNT_NAME_HINT, CONFIG_FILE, findConfig, isAccountName, readAccount } from './config.ts';
+import type { ProjectConfig, Provider } from './config.ts';
+import { createSpoolwireBackend } from './spoolwire-backend.ts';
+import { agentLabel, createSpoolwireClient } from './spoolwire-client.ts';
 import { EXIT, MISSING_CONFIG_HINT, TaskwireError, configError, usageError } from './errors.ts';
 import { printError, printResult, printWarning } from './output.ts';
 import type { Writer } from './output.ts';
@@ -330,8 +333,13 @@ const refuseWithoutToken = (): Promise<never> =>
 
 const NO_TOKEN_CLIENT: Client = { request: refuseWithoutToken };
 
-const NO_TOKEN_BACKEND: Backend = {
-  provider: 'clickup',
+// On spoolwire projects the ClickUp-only setup commands (lists --folder) must not send the agent key to ClickUp.
+const CLICKUP_ONLY_CLIENT: Client = {
+  request: () => Promise.reject(usageError('This command works only on ClickUp projects')),
+};
+
+const noTokenBackend = (provider: Provider): Backend => ({
+  provider,
   whoami: refuseWithoutToken,
   lists: refuseWithoutToken,
   createList: refuseWithoutToken,
@@ -351,7 +359,25 @@ const NO_TOKEN_BACKEND: Backend = {
   listAttachments: refuseWithoutToken,
   downloadAttachment: refuseWithoutToken,
   deleteAttachment: refuseWithoutToken,
-};
+});
+
+// The backend of the project's provider; ClickUp when no config is read.
+function buildBackend(
+  deps: CliDeps,
+  config: ProjectConfig | null,
+  token: string | undefined,
+  warn: Warn,
+): { client: Client; backend: Backend } {
+  const provider = config?.provider ?? 'clickup';
+  if (token === undefined) return { client: NO_TOKEN_CLIENT, backend: noTokenBackend(provider) };
+  const { fetch, sleep, now } = deps;
+  if (config?.provider === 'spoolwire') {
+    const spoolwire = createSpoolwireClient({ url: config.url, key: token, fetch, sleep, now, warn, agent: agentLabel(deps.env) });
+    return { client: CLICKUP_ONLY_CLIENT, backend: createSpoolwireBackend(spoolwire, config, warn) };
+  }
+  const client = createClient({ token, fetch, sleep, now, warn });
+  return { client, backend: createClickUpBackend(client, config, warn) };
+}
 
 // The command name comes first; only the global flags may precede it.
 function resolveCommand(argv: string[]): { spec: CommandSpec; rest: string[] } | null {
@@ -424,9 +450,8 @@ export async function main(deps: CliDeps): Promise<number> {
     token = resolved.spec.needsToken === false ? undefined : resolveToken(deps.readKeychain, deps.env, process.platform, account, found?.config.provider);
     const secrets = token === undefined ? [] : [token];
     const warn = (message: string, hint?: string) => printWarning(deps.stderr, message, hint, secrets);
-    const client = token === undefined ? NO_TOKEN_CLIENT : createClient({ token, fetch: deps.fetch, sleep: deps.sleep, now: deps.now, warn });
     const config = found?.config ?? null;
-    const backend = token === undefined ? NO_TOKEN_BACKEND : createClickUpBackend(client, config, warn);
+    const { client, backend } = buildBackend(deps, config, token, warn);
     const ctx: Context = {
       backend,
       client,
