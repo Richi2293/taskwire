@@ -59,8 +59,8 @@ test('toTaskDetail adds description, subtasks, checklists, dependencies and comm
   assert.deepEqual(detail.checklists, [{ id: 'c1', name: 'Steps', items: [{ id: 'i1', name: 'One', resolved: true }] }]);
   assert.deepEqual(detail.dependencies, { blockedBy: ['b1'], blocking: ['x9'] });
   assert.deepEqual(detail.comments, [
-    { id: '55', author: 'jane', date: '2026-01-01T00:00:00.000Z', text: 'Done', resolved: false, assignee: null },
-    { id: '56', author: 'jane', date: '1970-01-01T00:00:00.000Z', text: 'Check', resolved: true, assignee: { id: 8, username: 'john' } },
+    { id: '55', author: 'jane', agent: null, date: '2026-01-01T00:00:00.000Z', text: 'Done', resolved: false, assignee: null },
+    { id: '56', author: 'jane', agent: null, date: '1970-01-01T00:00:00.000Z', text: 'Check', resolved: true, assignee: { id: 8, username: 'john' } },
   ]);
 });
 

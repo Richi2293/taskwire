@@ -324,7 +324,7 @@ export function toSummary(task: SpoolwireTask): TaskSummary {
   };
 }
 
-// Without the attachments and the comment agent, which the ClickUp output does not have.
+// Without the attachments, which the ClickUp output does not have.
 function toDetail(task: SpoolwireTaskDetail): TaskDetail {
   return {
     ...toSummary(task),
@@ -339,6 +339,7 @@ function toDetail(task: SpoolwireTaskDetail): TaskDetail {
     comments: task.comments.map((comment) => ({
       id: comment.id,
       author: comment.author,
+      agent: comment.agent,
       date: comment.date,
       text: comment.text,
       resolved: comment.resolved,

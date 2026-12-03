@@ -36,6 +36,8 @@ export interface TaskDetail extends TaskSummary {
   comments: {
     id: string;
     author: string | null;
+    // The agent label when an agent wrote the comment; null for a person, and always null on ClickUp.
+    agent: string | null;
     date: string | null;
     text: string;
     resolved: boolean;
@@ -102,6 +104,7 @@ export function toTaskDetail(raw: RawTask, comments: RawComment[], needsTags: Ne
     comments: comments.map((comment) => ({
       id: comment.id,
       author: comment.user.username,
+      agent: null,
       date: msToIso(comment.date),
       text: commentMarkdown(comment.comment, comment.comment_text),
       resolved: comment.resolved ?? false,
