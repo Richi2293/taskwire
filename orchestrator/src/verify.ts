@@ -60,10 +60,12 @@ export async function verifyWork(run: RunCommand, request: VerifyRequest): Promi
     report({ event: 'tests', command: request.testCommand, result: tests, exitCode: result.code });
     return { tests, output };
   };
-  const verify = async (): Promise<{ verdict: Verdict | null; findings: string }> => {
+  // A failed session gives no verdict, whatever its last message says: only a session that ended well is trusted.
+  const verify = async (): Promise<{ verdict: Verdict | null; findings: string; failed: boolean }> => {
     const result = await runClaude(run, { prompt: verifyPrompt(request.task), cwd: request.worktree }, request.agentOptions);
     track('verifier', result);
-    return { verdict: parseVerdict(result.summary), findings: result.summary };
+    if (!result.ok) return { verdict: null, findings: result.summary, failed: true };
+    return { verdict: parseVerdict(result.summary), findings: result.summary, failed: false };
   };
   const testsFailed = (output: string): Verification => ({
     tests: 'fail',
@@ -90,7 +92,8 @@ export async function verifyWork(run: RunCommand, request: VerifyRequest): Promi
   }
 
   let problem: string | null = null;
-  if (check.verdict === null) problem = 'the verifier gave no verdict';
+  if (check.failed) problem = `the verifier session failed: ${check.findings}`;
+  else if (check.verdict === null) problem = 'the verifier gave no verdict';
   else if (check.verdict === 'fail') problem = `the verifier still finds problems after one fix: ${check.findings}`;
   return { tests: tests.tests, verdict: check.verdict, problem, outputs, costUsd, sessions };
 }

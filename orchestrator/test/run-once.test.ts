@@ -330,6 +330,16 @@ test('a task the verifier left for a test by hand is not queued', async () => {
   assert.deepEqual(readMerges(home), []);
 });
 
+test('a verifier session that failed is not queued, even when it reads VERDICT: pass', async () => {
+  const { home } = setup({ merge: 'dev' });
+  const taskwire = taskwireFor();
+  const isVerifier = (call: CommandCall) => call.args.includes('-p') && call.args[call.args.indexOf('-p') + 1].includes('You are verifying');
+  const commands = withPullRequest({}, { claude: (call) => (isVerifier(call) ? { ...claudeResult(), code: 1 } : claudeResult()) });
+  await runOrchestrator(['run-once'], { home, taskwire: taskwire.run, commands: commands.run });
+  assert.deepEqual(readMerges(home), []);
+  assert.ok(writes(taskwire.calls).some((line) => line.startsWith('comment add t1') && line.includes('the verifier session failed')));
+});
+
 test('a pull request to the wrong branch goes to the person with the reason', async () => {
   const { home } = setup({ merge: 'dev' });
   const taskwire = taskwireFor();
