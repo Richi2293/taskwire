@@ -4,6 +4,8 @@ All notable changes to taskwire are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-04
+
 ### Added
 
 - The spoolwire provider: taskwire can manage the tasks of a self-hosted spoolwire server, with the same commands and the same output as on ClickUp. See `docs/providers/spoolwire.md`.
@@ -11,6 +13,9 @@ All notable changes to taskwire are recorded here. The format follows [Keep a Ch
 - `taskwire account add <name> --provider spoolwire --url <url>` and `taskwire accounts`: the user registers a spoolwire account and its server on the machine, and the agent key goes only to that server. Agents never run `account add`.
 - `--provider clickup|spoolwire` on the setup commands (`whoami`, `folders`, `lists --folder`, `init`), with `--account <name>` for spoolwire.
 - `TASKWIRE_AGENT`: a label sent to spoolwire in the `X-Spoolwire-Agent` header, recorded in its activity.
+- `agent` on each comment of `taskwire task get`: the label of the agent that wrote it on spoolwire, `null` for a person. On ClickUp it is always `null`.
+- `attachments` in `taskwire task get` on spoolwire, with the same shape as `attachment list`, attachments of comments included.
+- Resolve and assign comments on spoolwire: `comment add --assignee <id|me>`, and `comment update` with `--resolved`, `--unresolved` and `--assignee <id|me|none>`. `--text` and `--file` are optional when another change is given. On ClickUp these options are a usage error.
 
 ### Changed
 
@@ -18,6 +23,7 @@ All notable changes to taskwire are recorded here. The format follows [Keep a Ch
 - User ids in the output may be strings (spoolwire) as well as numbers (ClickUp).
 - A named account now reads `~/.config/taskwire/accounts.json` (`$XDG_CONFIG_HOME/taskwire` when set, or `$TASKWIRE_HOME`) also on ClickUp projects. A broken file stops the commands until it is repaired with `taskwire account add --force`, or fixed or deleted by hand.
 - A relative `TASKWIRE_HOME` or `XDG_CONFIG_HOME` is ignored.
+- On spoolwire, `taskwire tags` reads the project tags with one call when the project has no `listIds`. The output is the same.
 
 ## [0.1.10] - 2026-10-10
 
@@ -158,7 +164,9 @@ First release. ClickUp is the only provider.
 - Due dates at midnight in the system time zone.
 - Provider-neutral agent rules in `docs/agent-rules.md`.
 
-[Unreleased]: https://github.com/Richi2293/taskwire/compare/v0.1.9...HEAD
+[Unreleased]: https://github.com/Richi2293/taskwire/compare/v0.1.11...HEAD
+[0.1.11]: https://github.com/Richi2293/taskwire/compare/v0.1.10...v0.1.11
+[0.1.10]: https://github.com/Richi2293/taskwire/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/Richi2293/taskwire/compare/v0.1.8...v0.1.9
 [0.1.8]: https://github.com/Richi2293/taskwire/compare/v0.1.7...v0.1.8
 [0.1.7]: https://github.com/Richi2293/taskwire/compare/v0.1.6...v0.1.7
