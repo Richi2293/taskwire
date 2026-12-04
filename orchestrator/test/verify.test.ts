@@ -131,3 +131,45 @@ test('a verifier that gives no verdict leaves the task marked for review by the 
   assert.match(taskwire.calls.find((call) => call.args[0] === 'comment')?.args.at(-1) ?? '', /no verdict/);
   assert.equal(lastRun(home).verdict, null);
 });
+
+// A verifier session that failed, even when its last message reads "VERDICT: pass".
+const failedSessions: [string, (call: CommandCall) => ReturnType<typeof claudeResult>][] = [
+  ['a non zero exit', () => ({ ...claudeResult({ result: 'Checked the criteria.\nVERDICT: pass' }), code: 1 })],
+  ['is_error', () => claudeResult({ is_error: true, result: 'Checked the criteria.\nVERDICT: pass' })],
+];
+
+for (const [name, failed] of failedSessions) {
+  test(`a verifier session that ends with ${name} gives no verdict, and the task goes to a person with the reason`, async () => {
+    const home = setup();
+    const taskwire = taskwireFor();
+    const commands = fakeCommands({ claude: (call) => (isVerifier(call) ? failed(call) : claudeResult()), sh: testRuns([0]) });
+    await runOrchestrator(['run-once'], { home, taskwire: taskwire.run, commands: commands.run });
+    assert.equal(commands.calls.filter(isVerifier).length, 1);
+    assert.equal(commands.calls.filter(isResume).length, 0, 'the author is not asked to fix a failed verification');
+    const lines = taskwire.calls.map((call) => call.args.join(' '));
+    assert.ok(lines.includes('task update t1 --needs review'));
+    assert.match(taskwire.calls.find((call) => call.args[0] === 'comment')?.args.at(-1) ?? '', /the verifier session failed: Checked the criteria/);
+    const record = lastRun(home);
+    assert.equal(record.verdict, null);
+    assert.match(String(record.summary), /the verifier session failed/);
+    assert.match(readFileSync(String(record.log), 'utf8'), /VERDICT: pass/);
+  });
+}
+
+test('a verifier session that fails after the author fixed the findings gives no verdict', async () => {
+  const home = setup();
+  const taskwire = taskwireFor();
+  let verifications = 0;
+  const commands = fakeCommands({
+    claude: (call) => {
+      if (!isVerifier(call)) return claudeResult();
+      verifications += 1;
+      return verifications === 1 ? claudeResult({ result: 'Rounding is wrong.\nVERDICT: fail' }) : { ...claudeResult({ result: 'VERDICT: pass' }), code: 1 };
+    },
+    sh: testRuns([0]),
+  });
+  await runOrchestrator(['run-once'], { home, taskwire: taskwire.run, commands: commands.run });
+  assert.equal(commands.calls.filter(isVerifier).length, 2);
+  assert.equal(lastRun(home).verdict, null);
+  assert.match(String(lastRun(home).summary), /the verifier session failed/);
+});
