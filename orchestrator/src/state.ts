@@ -1,4 +1,4 @@
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { configError } from './errors.ts';
 import type { SessionRecord } from './journal.ts';
@@ -56,9 +56,13 @@ export function readClaims(home: string): Record<string, Claim> {
   }
 }
 
+// Written to a temporary file first, then renamed over the old one: a write cut short never leaves a broken claims file.
+// Errors are not caught: a claim that could not be saved must not go unnoticed.
 export function writeClaims(home: string, claims: Record<string, Claim>): void {
   mkdirSync(home, { recursive: true });
-  writeFileSync(join(home, CLAIMS_FILE), `${JSON.stringify(claims, null, 2)}\n`);
+  const file = join(home, CLAIMS_FILE);
+  writeFileSync(`${file}.tmp`, `${JSON.stringify(claims, null, 2)}\n`);
+  renameSync(`${file}.tmp`, file);
 }
 
 export function appendRun(home: string, record: RunRecord): void {
