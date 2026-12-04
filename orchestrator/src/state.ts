@@ -11,6 +11,8 @@ export interface Claim {
   startedAt: string;
   // An analysis of the project, not a task: keyed "analysis:<project>" and never marked for a person.
   kind?: 'analysis';
+  // Set when the run is over but the task could not be marked for a person: why it must be, retried at every tick.
+  failure?: string;
 }
 
 // One agent run, appended to runs.jsonl: the history the dashboard shows.

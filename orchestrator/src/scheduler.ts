@@ -2,7 +2,7 @@ import { analysisDue, runAnalysis } from './analysis.ts';
 import type { AnalysisRecord } from './analysis.ts';
 import { DEFAULT_ANALYSIS_HOURS, DEFAULT_INTERVAL_MINUTES, DEFAULT_MAX_AGENTS, agentsOn, loadConfig } from './config.ts';
 import type { OrchestratorConfig, ProjectEntry } from './config.ts';
-import { closeInterruptedClaims, runCycle } from './cycle.ts';
+import { closeInterruptedClaims, retryFailedClaims, runCycle } from './cycle.ts';
 import type { CycleDeps, CycleResult } from './cycle.ts';
 import type { RunControl } from './control.ts';
 import { pruneOld } from './journal.ts';
@@ -60,6 +60,8 @@ export async function runLoop(deps: LoopDeps): Promise<void> {
     // While paused, or on a project with agents off, nothing new starts; agents already at work finish their task.
     const working = deps.control === undefined || deps.control.working();
     const projects = working ? config.projects.filter(agentsOn) : [];
+    // A run that could not mark its task for a person, because the provider failed, tries again here.
+    await retryFailedClaims(cycleDeps);
     // Upkeep first: it needs no agent, and a merged task should not wait for a free slot.
     // Every project gets it, paused too, but only the ones where agents may work get merges and releases.
     for (const project of config.projects) {
