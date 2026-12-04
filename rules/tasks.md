@@ -20,7 +20,7 @@ These rules cover only task management. The project conventions that come with t
   - for `decision`, `### Questions` with a numbered list of the questions, one per item, and `### Proposal` with what you would do if the person agrees, in one or two sentences;
   - for `test`, `### Checked` with a bullet list of what you verified yourself, and `### By hand` with the numbered steps a person must follow;
   - then the usual details (branch, commits, files) under `### Details`.
-- Do not work on a task that waits for a person (`needs` in the output of `taskwire tasks` and `taskwire task get`). The person clears it as the go-ahead. Never clear it yourself (`--needs none`) unless the user asks. When you take up such a task again, read first the comments the person wrote after your last one.
+- Do not work on a task that waits for a person (`needs` in the output of `taskwire tasks` and `taskwire task get`). The person clears it as the go-ahead. Never clear it yourself (`--needs none`) unless the user asks. When you take up such a task again, read first the comments the person wrote after your last one. On spoolwire an agent key writes as its user, so tell them apart by `agent` in the comments of `taskwire task get`: `null` is a person, a label is an agent. ClickUp has no agents: every comment there has `agent: null`.
 - Edit an existing comment (`taskwire comment update`) only when the user asks, for example to align it with the conventions, and change only the comments that need it. The one exception is a small update to the last comment of the task, when you wrote it in this session (see below).
 - Delete a task or remove a checklist item only when the user explicitly asks. Otherwise move the task to a closed status, or check the item. `taskwire task delete` and `taskwire checklist remove-item` require `--yes`.
 - Write long descriptions or comments to a temporary file and pass it with `--description-file` or `--file`, instead of quoting them inline.
@@ -53,6 +53,15 @@ A parent's status represents the whole task, including every subtask. Updating a
 - Move the parent to `closed` only when all subtasks are `closed` and the parent's own acceptance criteria are verified. Follow the usual checks before closing; closed subtasks alone are not enough.
 - Repeat the check for each ancestor. Never move a parent back to an earlier step unless the user asks. If its status is already ahead of unfinished work, report the inconsistency to the user.
 - Never clear a parent's `needs` mark unless the user asks. If the parent waits for a person, report any inconsistent status without changing it until the user gives the go-ahead.
+
+## Attachments
+
+Attach evidence when it helps a person check the work, such as screenshots of a check.
+
+- Run `taskwire attachment add <task-id> --file <path>`. Add `--comment <comment-id>` to attach the file to a comment. `taskwire attachment list <task-id>` shows what is there, and on spoolwire `taskwire task get` lists them in `attachments`: look there for files added by a person.
+- Say in the comment what the file shows, so the comment still makes sense without opening it.
+- On ClickUp projects attachments are not available: describe the evidence in a comment.
+- Never attach a file with secrets, tokens or personal data.
 
 ## Writing tasks and comments
 

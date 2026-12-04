@@ -1,3 +1,4 @@
+import type { AttachmentOut, UserId } from './backend.ts';
 import type { RawChecklist, RawComment, RawCommentBlock, RawList, RawStatus, RawTask } from './clickup-types.ts';
 import { msToIso, msToLocalIso } from './dates.ts';
 import { DEFAULT_NEEDS_TAGS, needsFromTags } from './needs.ts';
@@ -11,7 +12,7 @@ export interface TaskSummary {
   tags: string[];
   // Why the task waits for a person, read from its needs tag; null when it waits for nobody.
   needs: NeedsKind | null;
-  assignees: { id: number; username: string | null }[];
+  assignees: { id: UserId; username: string | null }[];
   due: string | null;
   list: { id: string; name: string };
   parent: string | null;
@@ -35,11 +36,15 @@ export interface TaskDetail extends TaskSummary {
   comments: {
     id: string;
     author: string | null;
+    // The agent label when an agent wrote the comment; null for a person, and always null on ClickUp.
+    agent: string | null;
     date: string | null;
     text: string;
     resolved: boolean;
-    assignee: { id: number; username: string | null } | null;
+    assignee: { id: UserId; username: string | null } | null;
   }[];
+  // Only on spoolwire: ClickUp attachments are not exposed, so the field is absent there.
+  attachments?: AttachmentOut[];
 }
 
 // The status of a list for each step of the default flow in the rules, or null when the list has none.
@@ -101,6 +106,7 @@ export function toTaskDetail(raw: RawTask, comments: RawComment[], needsTags: Ne
     comments: comments.map((comment) => ({
       id: comment.id,
       author: comment.user.username,
+      agent: null,
       date: msToIso(comment.date),
       text: commentMarkdown(comment.comment, comment.comment_text),
       resolved: comment.resolved ?? false,

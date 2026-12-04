@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { CONFIG_FILE, findConfig, parseConfig, writeConfig } from '../src/config.ts';
+import { CONFIG_FILE, findConfig, parseConfig, readListIds, writeConfig } from '../src/config.ts';
 import { TaskwireError } from '../src/errors.ts';
 
 function tempDir(): string {
@@ -151,4 +151,169 @@ test('rejects an area that is not one word', () => {
   for (const area of ['"two words"', '""', '3', '"-be"']) {
     assert.throws(() => parseConfig(`{"folderId":"1","area":${area}}`, '/x'), (e: unknown) => e instanceof TaskwireError && e.exitCode === 3);
   }
+});
+
+const WORKSPACE = 'wabcdefabcdef';
+const PROJECT = 'pabcdefabcdef';
+const LIST_A = 'labcdefabcdef';
+const LIST_B = 'l234567234567';
+
+function spoolwireText(extra: Record<string, unknown> = {}, base: Record<string, unknown> = {}): string {
+  return JSON.stringify({
+    provider: 'spoolwire', account: 'acme', url: 'https://tasks.example.com', workspaceId: WORKSPACE, projectId: PROJECT, ...base, ...extra,
+  });
+}
+
+const isConfigError = (e: unknown): boolean => e instanceof TaskwireError && e.exitCode === 3;
+
+test('parses a spoolwire project with every optional field', () => {
+  const text = spoolwireText({
+    account: 'acme', listIds: [LIST_A, LIST_B], defaultListId: LIST_B, area: 'Web', conventions: { language: 'English' },
+  });
+  assert.deepEqual(parseConfig(text, '/x'), {
+    provider: 'spoolwire',
+    url: 'https://tasks.example.com',
+    workspaceId: WORKSPACE,
+    projectId: PROJECT,
+    account: 'acme',
+    listIds: [LIST_A, LIST_B],
+    defaultListId: LIST_B,
+    area: 'web',
+    conventions: { language: 'English' },
+  });
+});
+
+test('a spoolwire project needs account, url, workspaceId and projectId', () => {
+  for (const key of ['account', 'url', 'workspaceId', 'projectId']) {
+    const data: Record<string, unknown> = JSON.parse(spoolwireText());
+    delete data[key];
+    assert.throws(() => parseConfig(JSON.stringify(data), '/x'), (e: unknown) => isConfigError(e) && (e as TaskwireError).message.includes(key), key);
+  }
+});
+
+test('a spoolwire project without an account says why it needs one', () => {
+  const data: Record<string, unknown> = JSON.parse(spoolwireText());
+  delete data.account;
+  assert.throws(() => parseConfig(JSON.stringify(data), '/x'), (e: unknown) =>
+    isConfigError(e) && (e as TaskwireError).message === '/x: "account" is required for spoolwire projects: it names the agent key in the Keychain');
+});
+
+test('spoolwire ids must have the right prefix and shape', () => {
+  const invalid: Record<string, unknown>[] = [
+    { workspaceId: PROJECT }, { workspaceId: '123' }, { projectId: WORKSPACE }, { projectId: 'pABCDEFABCDEF' }, { projectId: 'pabcdefabcde' },
+    { listIds: [PROJECT] }, { listIds: [] }, { listIds: [LIST_A, LIST_A] }, { listIds: LIST_A }, { defaultListId: '5' },
+  ];
+  for (const extra of invalid) {
+    assert.throws(() => parseConfig(spoolwireText(extra), '/x'), isConfigError, JSON.stringify(extra));
+  }
+});
+
+test('a spoolwire defaultListId must be one of listIds', () => {
+  assert.throws(() => parseConfig(spoolwireText({ listIds: [LIST_A], defaultListId: LIST_B }), '/x'), (e: unknown) =>
+    isConfigError(e) && (e as TaskwireError).message.includes('defaultListId'));
+  assert.equal(parseConfig(spoolwireText({ defaultListId: LIST_B }), '/x').defaultListId, LIST_B);
+});
+
+test('spoolwire url accepts https and http only for localhost, and drops one trailing slash', () => {
+  const cases: Record<string, string> = {
+    'https://tasks.example.com': 'https://tasks.example.com',
+    'https://tasks.example.com/': 'https://tasks.example.com',
+    'https://tasks.example.com:8443/': 'https://tasks.example.com:8443',
+    'http://localhost:3000': 'http://localhost:3000',
+    'http://127.0.0.1:3000/': 'http://127.0.0.1:3000',
+  };
+  for (const [url, expected] of Object.entries(cases)) {
+    const config = parseConfig(spoolwireText({ url }), '/x');
+    assert.equal(config.provider === 'spoolwire' ? config.url : null, expected, url);
+  }
+});
+
+test('spoolwire url rejects insecure hosts, paths, queries, fragments and other shapes', () => {
+  const invalid = [
+    'http://tasks.example.com', 'ftp://tasks.example.com', 'tasks.example.com', '', 'https://', 'https://tasks.example.com/api',
+    ' https://tasks.example.com', 'https://tasks.example.com ', 'https://tasks.example.com/\n',
+    'https://tasks.example.com//', 'https://tasks.example.com?a=1', 'https://tasks.example.com/#top', 'https://jane:pw@tasks.example.com',
+  ];
+  for (const url of invalid) {
+    assert.throws(() => parseConfig(spoolwireText({ url }), '/x'), isConfigError, url);
+  }
+  assert.throws(() => parseConfig(spoolwireText({ url: 5 }), '/x'), isConfigError);
+});
+
+test('a spoolwire project rejects the ClickUp fields', () => {
+  assert.throws(() => parseConfig(spoolwireText({ folderId: '1' }), '/x'), (e: unknown) =>
+    isConfigError(e) && (e as TaskwireError).message.includes('"folderId" is a ClickUp field: spoolwire projects use "projectId"'));
+  assert.throws(() => parseConfig(spoolwireText({ needsTags: { test: 'x' } }), '/x'), (e: unknown) =>
+    isConfigError(e) && (e as TaskwireError).message.includes('"needsTags" is not used by spoolwire: needs is a field there'));
+});
+
+test('a ClickUp project still ignores spoolwire keys and still needs a folderId', () => {
+  assert.deepEqual(parseConfig('{"folderId":"1","url":"https://x.com","projectId":"p"}', '/x'), { provider: 'clickup', folderId: '1' });
+  assert.throws(() => parseConfig('{"provider":"clickup"}', '/x'), isConfigError);
+});
+
+test('a parsed ClickUp config keeps the key order of the file format', () => {
+  const text = JSON.stringify({
+    conventions: { language: 'English' }, needsTags: { test: 'to-test' }, area: 'be', defaultListId: '3', listIds: ['2', '3'],
+    workspaceId: '5', account: 'acme', folderId: '1', provider: 'clickup',
+  });
+  assert.deepEqual(Object.keys(parseConfig(text, '/x')), [
+    'provider', 'folderId', 'account', 'workspaceId', 'listIds', 'defaultListId', 'area', 'needsTags', 'conventions',
+  ]);
+});
+
+test('with several bad ClickUp fields, the first error is the one of the file order', () => {
+  const first = (data: Record<string, unknown>): string => {
+    try {
+      parseConfig(JSON.stringify({ folderId: '1', ...data }), '/x');
+    } catch (e: unknown) {
+      return (e as TaskwireError).message;
+    }
+    return '';
+  };
+  assert.match(first({ account: 'Bad', workspaceId: 'x', listIds: 'x', area: '', needsTags: 1 }), /"account"/);
+  assert.match(first({ workspaceId: 'x', listIds: 'x', area: '', needsTags: 1 }), /"workspaceId"/);
+  assert.match(first({ listIds: 'x', area: '', needsTags: 1 }), /"listIds"/);
+  assert.match(first({ area: '', needsTags: 1, conventions: 1 }), /"area"/);
+  assert.match(first({ needsTags: 1, conventions: 1 }), /"needsTags"/);
+});
+
+test('the unsupported provider hint lists both providers', () => {
+  assert.throws(() => parseConfig('{"provider":"jira"}', '/x'), (e: unknown) =>
+    isConfigError(e) && (e as TaskwireError).hint === 'Supported providers: clickup, spoolwire');
+});
+
+test('writeConfig writes a spoolwire project with its keys in a fixed order', () => {
+  const dir = tempDir();
+  const path = writeConfig(dir, {
+    conventions: { language: 'English' },
+    area: 'web',
+    defaultListId: LIST_A,
+    listIds: [LIST_A],
+    projectId: PROJECT,
+    workspaceId: WORKSPACE,
+    url: 'https://tasks.example.com',
+    account: 'acme',
+    provider: 'spoolwire',
+  }, false);
+  assert.deepEqual(Object.keys(JSON.parse(readFileSync(path, 'utf8'))), [
+    'provider', 'account', 'url', 'workspaceId', 'projectId', 'listIds', 'defaultListId', 'area', 'conventions',
+  ]);
+  const minimal = writeConfig(dir, { provider: 'spoolwire', account: 'acme', url: 'http://localhost:3000', workspaceId: WORKSPACE, projectId: PROJECT }, true);
+  assert.equal(
+    readFileSync(minimal, 'utf8'),
+    `{\n  "provider": "spoolwire",\n  "account": "acme",\n  "url": "http://localhost:3000",\n  "workspaceId": "${WORKSPACE}",\n  "projectId": "${PROJECT}"\n}\n`,
+  );
+});
+
+test('readListIds keeps the lists of the same ClickUp folder or spoolwire project only', () => {
+  const clickup = tempDir();
+  writeFileSync(join(clickup, CONFIG_FILE), JSON.stringify({ folderId: '1', listIds: ['2'] }));
+  assert.deepEqual(readListIds(clickup, '1'), ['2']);
+  assert.equal(readListIds(clickup, '9'), undefined);
+  const spoolwire = tempDir();
+  writeFileSync(join(spoolwire, CONFIG_FILE), spoolwireText({ listIds: [LIST_A] }));
+  assert.deepEqual(readListIds(spoolwire, PROJECT), [LIST_A]);
+  assert.equal(readListIds(spoolwire, 'pzzzzzzzzzzzz'), undefined);
+  assert.equal(readListIds(spoolwire, '1'), undefined);
 });

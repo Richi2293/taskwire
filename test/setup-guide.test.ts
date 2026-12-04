@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { HELP } from '../src/cli.ts';
 import { FOLDER_ID, LIST_ID, rawList, runCli } from './helpers.ts';
 
 const GUIDE = readFileSync(new URL('../rules/setup.md', import.meta.url), 'utf8');
@@ -73,6 +74,42 @@ test('the AGENTS.md block tells agents to run taskwire rules and how to install 
 
 test('the AGENTS.md block tells agents to move a task in progress before working on it', () => {
   assert.match(AGENTS_BLOCK, /move it to in progress as your first step/);
+});
+
+test('the AGENTS.md block tells agents never to register a spoolwire server', () => {
+  assert.ok(AGENTS_BLOCK.includes('Never run `taskwire account add`: only the user registers spoolwire servers.'));
+});
+
+test('the setup guide covers ClickUp and spoolwire', () => {
+  // ClickUp keeps its steps as they were.
+  assert.ok(GUIDE.includes('security add-generic-password -a "$USER" -s taskwire -w'));
+  assert.ok(GUIDE.includes('docs/providers/clickup.md#token'));
+  // spoolwire: the user creates and registers the key, the agent only passes the account.
+  assert.ok(GUIDE.includes('docs/providers/spoolwire.md'));
+  assert.ok(GUIDE.includes('taskwire:<account>'));
+  assert.ok(GUIDE.includes('taskwire account add <account> --provider spoolwire --url <url>'));
+  for (const command of ['whoami', 'folders', 'lists --folder <id>', 'init']) {
+    assert.ok(GUIDE.includes(`taskwire ${command}`), command);
+  }
+  assert.ok(GUIDE.includes('--provider spoolwire --account <account>'));
+  assert.match(GUIDE, /never run `taskwire account add`/i);
+});
+
+test('the spoolwire steps start from the registered accounts and never handle the server address', () => {
+  const spoolwire = GUIDE.slice(GUIDE.indexOf('**spoolwire.**'), GUIDE.indexOf('3. **Folder.**'));
+  assert.ok(spoolwire.indexOf('taskwire accounts') !== -1);
+  assert.ok(spoolwire.indexOf('taskwire accounts') < spoolwire.indexOf('taskwire whoami --provider spoolwire --account <account>'));
+  assert.ok(spoolwire.indexOf('taskwire whoami --provider spoolwire --account <account>') < spoolwire.indexOf('creates an agent key'));
+  assert.doesNotMatch(spoolwire, /address of their server|ask the user for the address/i);
+});
+
+test('HELP is provider neutral and documents --provider on the setup commands', () => {
+  assert.ok(HELP.startsWith('taskwire: manage the tasks of this project (ClickUp or spoolwire)\n'));
+  assert.match(HELP, /Exit codes: 0 ok, 1 provider or network error, 2 usage error, 3 configuration error\./);
+  for (const command of ['whoami', 'folders', 'init', 'lists']) {
+    // The usage line may wrap to a second line, as init does.
+    assert.match(HELP, new RegExp(`\\n  taskwire ${command} [^\\n]*(\\n {16}[^\\n]*)?--provider clickup\\|spoolwire`), command);
+  }
 });
 
 test('a command that needs the config points to taskwire setup when it is missing', async () => {

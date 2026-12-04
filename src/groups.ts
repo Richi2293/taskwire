@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, isAbsolute, join } from 'node:path';
 import { normalizeArea } from './area.ts';
 import { configError } from './errors.ts';
 
@@ -21,11 +21,16 @@ export interface GroupsFile {
 
 export const GROUPS_FILE = 'groups.json';
 
-// TASKWIRE_HOME, else the XDG config folder, else ~/.config; null when none is set.
 export function groupsFilePath(env: Record<string, string | undefined>): string | null {
-  if (env.TASKWIRE_HOME) return join(env.TASKWIRE_HOME, GROUPS_FILE);
-  if (env.XDG_CONFIG_HOME) return join(env.XDG_CONFIG_HOME, 'taskwire', GROUPS_FILE);
-  if (env.HOME) return join(env.HOME, '.config', 'taskwire', GROUPS_FILE);
+  return machineFilePath(env, GROUPS_FILE);
+}
+
+// A file of this machine's taskwire folder: TASKWIRE_HOME, else the XDG config folder, else ~/.config; null when none is set.
+// Relative folders are ignored: they would point inside the current repository, which may not be the user's.
+export function machineFilePath(env: Record<string, string | undefined>, file: string): string | null {
+  if (env.TASKWIRE_HOME && isAbsolute(env.TASKWIRE_HOME)) return join(env.TASKWIRE_HOME, file);
+  if (env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME)) return join(env.XDG_CONFIG_HOME, 'taskwire', file);
+  if (env.HOME) return join(env.HOME, '.config', 'taskwire', file);
   return null;
 }
 

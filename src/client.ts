@@ -1,7 +1,7 @@
 import { apiError } from './errors.ts';
 
 export type FetchFn = (url: string, init: RequestInit) => Promise<Response>;
-export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
+export type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 // Reports a non-fatal problem to the user without changing the command result.
 export type Warn = (message: string, hint?: string) => void;
 export type QueryValue = string | number | boolean | Array<string | number>;

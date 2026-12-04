@@ -43,6 +43,8 @@ security add-generic-password -a "$USER" -s taskwire -w
 taskwire whoami
 ```
 
+For spoolwire, save the agent key under a named account and register the server it belongs to with `taskwire account add <account> --provider spoolwire --url <url>`: see [its page](docs/providers/spoolwire.md).
+
 **3. Let your agent set up the project.** From the project root, tell it:
 
 ```
@@ -83,7 +85,7 @@ Run `taskwire --help` for every option. A few things worth knowing:
 - **Search** (`taskwire tasks --search <words>`) matches every word in the name or description, ignoring case and accents.
 - **Due dates** (`--due YYYY-MM-DD`) are midnight in your system time zone. Set `TZ` to use another one.
 - **Descriptions and comments** are markdown.
-- **Waiting for a person:** `taskwire task update <id> --needs decision|test|review` marks why a task waits for you, with a tag (`needs-decision`, `needs-test`, `needs-review`). `taskwire tasks --needs any` lists those tasks, and every task shows it in its `needs` field. You clear it (`--needs none`, or remove the tag) as the go-ahead.
+- **Waiting for a person:** `taskwire task update <id> --needs decision|test|review` marks why a task waits for you. The mark is a tag on ClickUp (`needs-decision`, `needs-test`, `needs-review`) and a field on spoolwire. `taskwire tasks --needs any` lists those tasks, and every task shows it in its `needs` field. You clear it with `--needs none` (on ClickUp, removing the tag works too) as the go-ahead.
 - **Shared task lists:** when several projects (for example the backend, the frontend and the app of one product) share one task list, each project sets its `area`, a tag such as `be`, `fe` or `mobile`. `taskwire tasks` then shows only the tasks of that area (`--area <tag>` for others, `--all-areas` for every task) and `taskwire task create` adds the tag (`--area none` for a task with no area). Set it with `taskwire area set <tag>`, or `init --area`.
 - **Groups:** the projects that share a task list form a group, recorded on your machine (see [Groups of projects](#groups-of-projects)). The group knows where the code of each area is, and has areas without code too, such as `infra` or `feedback`.
 - **Exit codes:** `0` success, `1` provider or network error, `2` wrong usage, `3` configuration problem.
@@ -157,6 +159,7 @@ taskwire areas                                                # the areas, their
 | Provider | Status | Docs |
 |---|---|---|
 | ClickUp | supported | [docs/providers/clickup.md](docs/providers/clickup.md) |
+| spoolwire | supported (self-hosted task server) | [docs/providers/spoolwire.md](docs/providers/spoolwire.md) |
 
 Want another one? [Open an issue](https://github.com/Richi2293/taskwire/issues) and say which.
 

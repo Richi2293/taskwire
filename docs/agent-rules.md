@@ -64,7 +64,7 @@ A task that touches several areas is either one task with each area tag, for one
 
 ## Tasks waiting for a person
 
-The rules ask agents to mark a task when the work stops because a person is needed, with `taskwire task update <id> --needs decision|test|review`, and to explain in a comment what the person must do. The mark is a tag, so it also shows and filters in the task system UI. Agents leave these tasks alone and never clear the mark: the person clears it (`--needs none`, or by removing the tag) as the go-ahead. The tag names can be changed with `needsTags` in `.taskwire.json`.
+The rules ask agents to mark a task when the work stops because a person is needed, with `taskwire task update <id> --needs decision|test|review`, and to explain in a comment what the person must do. The mark is a tag on ClickUp, so it also shows and filters in its UI, and a field on spoolwire. Agents leave these tasks alone and never clear the mark: the person clears it (`--needs none`, or on ClickUp by removing the tag) as the go-ahead. On ClickUp the tag names can be changed with `needsTags` in `.taskwire.json`.
 
 The comment opens its details with fixed English headings, whatever the project language, so tools can show them: `### Questions` and `### Proposal` for a decision, `### Checked` and `### By hand` for a test by hand.
 

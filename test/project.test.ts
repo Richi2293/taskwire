@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FOLDER_ID, LIST_ID, runCli } from './helpers.ts';
+import { FOLDER_ID, LIST_ID, runCli, taskwireHome } from './helpers.ts';
 
 // A project folder with the given .taskwire.json, to read the file back after the command.
 function projectDir(config: Record<string, unknown>): string {
@@ -37,6 +37,68 @@ test('project prints null for what the config leaves out', async () => {
   assert.deepEqual(run.json(), {
     provider: 'clickup', account: null, workspaceId: null, folderId: FOLDER_ID, listIds: null, defaultListId: null, area: null, group: null,
   });
+});
+
+test('project of a spoolwire project has folderId null plus projectId and url', async () => {
+  const config = {
+    provider: 'spoolwire', account: 'acme', url: 'https://tasks.example.com', workspaceId: 'wabcdefabcdef', projectId: 'pabcdefabcdef',
+    listIds: ['labcdefabcdef'], defaultListId: 'labcdefabcdef', area: 'web',
+  };
+  const run = await runCli(['project'], {
+    cwd: projectDir(config),
+    keychains: { 'taskwire:acme': 'sw_secret' },
+    env: { TASKWIRE_HOME: taskwireHome({ acme: { provider: 'spoolwire', url: 'https://tasks.example.com' } }) },
+  });
+  assert.equal(run.code, 0);
+  assert.deepEqual(run.json(), {
+    provider: 'spoolwire',
+    account: 'acme',
+    workspaceId: 'wabcdefabcdef',
+    folderId: null,
+    projectId: 'pabcdefabcdef',
+    url: 'https://tasks.example.com',
+    listIds: ['labcdefabcdef'],
+    defaultListId: 'labcdefabcdef',
+    area: 'web',
+    group: null,
+  });
+  assert.equal(run.calls.length, 0);
+  assert.doesNotMatch(run.stdout, /sw_secret/);
+});
+
+test('project of a ClickUp project has no spoolwire keys', async () => {
+  const run = await runCli(['project'], { cwd: projectDir({ folderId: FOLDER_ID, workspaceId: '5' }) });
+  assert.deepEqual(Object.keys(run.json() as object), ['provider', 'account', 'workspaceId', 'folderId', 'listIds', 'defaultListId', 'area', 'group']);
+});
+
+test('area set rewrites a full ClickUp config byte for byte, changing only the area', async () => {
+  const full = {
+    provider: 'clickup',
+    folderId: FOLDER_ID,
+    account: 'acme',
+    workspaceId: '5',
+    listIds: [LIST_ID],
+    defaultListId: LIST_ID,
+    area: 'be',
+    needsTags: { test: 'to-test' },
+    conventions: { language: 'Italian', instructions: 'Short names.' },
+  };
+  const cwd = projectDir(full);
+  const run = await runCli(['area', 'set', 'mobile'], { cwd, keychains: { 'taskwire:acme': 'pk_secret' } });
+  assert.equal(run.code, 0);
+  assert.equal(readFileSync(join(cwd, '.taskwire.json'), 'utf8'), `${JSON.stringify({ ...full, area: 'mobile' }, null, 2)}\n`);
+});
+
+test('area set keeps a spoolwire project in its fixed key order', async () => {
+  const config = { provider: 'spoolwire', account: 'acme', url: 'http://localhost:3000', workspaceId: 'wabcdefabcdef', projectId: 'pabcdefabcdef' };
+  const cwd = projectDir(config);
+  const run = await runCli(['area', 'set', 'web'], {
+    cwd,
+    keychains: { 'taskwire:acme': 'sw_secret' },
+    env: { TASKWIRE_HOME: taskwireHome({ acme: { provider: 'spoolwire', url: 'http://localhost:3000' } }) },
+  });
+  assert.equal(run.code, 0);
+  assert.deepEqual(readConfigFile(cwd), { ...config, area: 'web' });
 });
 
 test('area set writes the area and keeps the rest of the config', async () => {
