@@ -123,9 +123,9 @@ Each project has a `.taskwire.json` at its root, written by `taskwire init` (`--
 | `conventions.instructions` | any other rule for agents, added on top of the defaults and winning when they conflict |
 | `conventions.rulesFile` | a markdown file, relative to `.taskwire.json`, that replaces the default rules entirely |
 
-`taskwire init --force` rewrites the ids and keeps the conventions, the account and the area. `taskwire project` prints the configuration as JSON, for tools that work on several projects.
+`taskwire init --force` rewrites the ids and keeps the conventions and the area, plus the account for ClickUp. `taskwire project` prints the configuration as JSON, for tools that work on several projects.
 
-**Several accounts.** Give each account a name, store its token under that name, and set it in the project with `taskwire init --account <name>`. `--account <name>` also works on any command, for example `taskwire folders --account acme` before `init`. With an account, taskwire never falls back to the default token.
+**Several accounts.** Spoolwire resolves local names by server and workspace (see [account selection](docs/providers/spoolwire.md#local-account-selection)). For ClickUp, give each account a name, store its token under that name, and set it in the project with `taskwire init --account <name>`. `--account <name>` also works on any command, for example `taskwire folders --account acme` before `init`. With an account, taskwire never falls back to the default token.
 
 **Environment variables:** `TASKWIRE_API_TOKEN` (the token, when the Keychain is not available), `TASKWIRE_API_TOKEN_<ACCOUNT>` (the token of a named account, uppercase with `-` as `_`), `TASKWIRE_NO_UPDATE_CHECK=1` (turns off the update check), `TASKWIRE_HOME` (the folder of the groups file), `TZ` (time zone for due dates).
 

@@ -4,6 +4,11 @@ All notable changes to taskwire are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+### Changed
+
+- Spoolwire projects resolve local accounts by server and workspace. Legacy account names are ignored and new project files omit them. Upgrade every machine before sharing the new format. Use `--account` for ambiguous matches.
+- Verify the active workspace before accessing project data. Find local registrations through `USERPROFILE` when Windows has no `HOME`.
+
 ## [0.1.11] - 2026-12-04
 
 ### Added

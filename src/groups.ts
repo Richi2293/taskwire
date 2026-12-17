@@ -30,7 +30,8 @@ export function groupsFilePath(env: Record<string, string | undefined>): string 
 export function machineFilePath(env: Record<string, string | undefined>, file: string): string | null {
   if (env.TASKWIRE_HOME && isAbsolute(env.TASKWIRE_HOME)) return join(env.TASKWIRE_HOME, file);
   if (env.XDG_CONFIG_HOME && isAbsolute(env.XDG_CONFIG_HOME)) return join(env.XDG_CONFIG_HOME, 'taskwire', file);
-  if (env.HOME) return join(env.HOME, '.config', 'taskwire', file);
+  const home = env.HOME || env.USERPROFILE;
+  if (home && isAbsolute(home)) return join(home, '.config', 'taskwire', file);
   return null;
 }
 

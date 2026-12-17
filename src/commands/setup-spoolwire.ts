@@ -76,7 +76,6 @@ export async function initSpoolwire(ctx: Context, server: SpoolwireServer, input
 
   const config: SpoolwireConfig = {
     provider: 'spoolwire',
-    account: ctx.account,
     url: server.url,
     workspaceId: workspace.id,
     projectId,

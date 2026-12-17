@@ -14,7 +14,7 @@ import { EXIT, MISSING_CONFIG_HINT, TaskwireError, configError, usageError } fro
 import { printError, printResult, printWarning } from './output.ts';
 import type { Writer } from './output.ts';
 import { groupsFilePath } from './groups.ts';
-import { accountRequiredError, accountsFilePath, checkAccountBinding, checkProjectServer, registeredOrigin } from './accounts.ts';
+import { accountsFilePath, checkClickUpAccount, resolveSpoolwireAccount } from './accounts.ts';
 import { addAccount, listAccounts } from './commands/accounts.ts';
 import { packageInfo } from './package-info.ts';
 import { resolveToken } from './token.ts';
@@ -66,9 +66,10 @@ export const HELP = `taskwire: manage the tasks of this project (ClickUp or spoo
 
 Setup:
   taskwire setup                  how an agent sets up taskwire in this project (guide and AGENTS.md block)
-  taskwire account add <name> --provider spoolwire --url <url> [--force]
+  taskwire account add <name> --provider spoolwire --url <url> [--force] [--workspace <id>]
                   registers a spoolwire account on this machine: its agent key goes only to that server,
-                  --force points an account to another server; only the user runs it
+                  --workspace scopes the local account to a workspace. Only the user registers accounts.
+                  --force changes the registered server or workspace
   taskwire accounts               the accounts registered on this machine
   taskwire whoami [--provider clickup|spoolwire]
   taskwire folders [--provider clickup|spoolwire]
@@ -145,8 +146,8 @@ Attachments (spoolwire projects only):
   taskwire attachment delete <attachment-id> --yes
 
 Global options: --pretty (human readable output), --help, --version,
-                --account <name> (use the token of that account instead of the project's; the setup commands
-                need it with --provider spoolwire, and follow the provider of the project's .taskwire.json)
+                --account <name> (select a local identity. The setup commands need it with --provider spoolwire
+                before init. Existing spoolwire projects match local accounts by server and workspace)
 Output is JSON on stdout; errors and warnings are JSON lines on stderr.
 Exit codes: 0 ok, 1 provider or network error, 2 usage error, 3 configuration error.
 `;
@@ -167,7 +168,7 @@ export const COMMANDS: Record<string, CommandSpec> = {
     formatPretty: (result) => formatSetup(result as SetupOut),
   },
   'account add': {
-    options: { provider: { type: 'string' }, url: { type: 'string' }, force: { type: 'boolean' } },
+    options: { provider: { type: 'string' }, url: { type: 'string' }, workspace: { type: 'string' }, force: { type: 'boolean' } },
     positionals: 1,
     needsConfig: false,
     needsToken: false,
@@ -431,6 +432,7 @@ function buildBackend(
   deps: CliDeps,
   config: ProjectConfig | null,
   setupUrl: string | null,
+  workspaceId: string | undefined,
   token: string | undefined,
   warn: Warn,
 ): { client: Client; backend: Backend; spoolwire: SpoolwireServer | null } {
@@ -441,7 +443,7 @@ function buildBackend(
   }
   const { fetch, sleep, now } = deps;
   if (url !== null) {
-    const client = createSpoolwireClient({ url, key: token, fetch, sleep, warn, agent: agentLabel(deps.env) });
+    const client = createSpoolwireClient({ url, workspaceId, key: token, fetch, sleep, warn, agent: agentLabel(deps.env) });
     return { client: CLICKUP_ONLY_CLIENT, backend: createSpoolwireBackend(client, config, warn), spoolwire: { client, url } };
   }
   const client = createClient({ token, fetch, sleep, now, warn });
@@ -531,25 +533,21 @@ export async function main(deps: CliDeps): Promise<number> {
     // The commands that skip the config follow the provider of the nearest file, read leniently, so a broken file can be repaired.
     const hints = resolved.spec.needsConfig === false && resolved.spec.needsToken !== false ? readSpoolwireHints(deps.cwd) : undefined;
     const provider = chosen ?? config?.provider ?? (hints === undefined ? undefined : 'spoolwire');
-    const account =
-      readAccountChoice(input, config?.account, resolved.spec.needsConfig === false ? deps.cwd : null) ??
-      (provider === 'spoolwire' ? hints?.account : undefined);
     const accountsPath = accountsFilePath(deps.env);
-    // Before the token is read, so a repository cannot send a key to a server the user did not register.
-    let setupUrl: string | null = null;
-    if (provider === 'spoolwire' && config === null) {
-      // No valid config: the server is the one registered for the account, never an address given to the command.
-      if (account === undefined) throw accountRequiredError();
-      setupUrl = registeredOrigin(accountsPath, account);
-      if (hints?.url !== undefined) checkProjectServer(account, setupUrl, hints.url);
-    } else if (resolved.spec.needsToken !== false) {
-      checkAccountBinding(accountsPath, config, account);
-    }
-    const tokenProvider = setupUrl === null ? config?.provider : 'spoolwire';
-    token = resolved.spec.needsToken === false ? undefined : resolveToken(deps.readKeychain, deps.env, process.platform, account, tokenProvider);
+    const selected = readAccountChoice(
+      input,
+      config?.provider === 'clickup' ? config.account : undefined,
+      resolved.spec.needsConfig === false && provider !== 'spoolwire' ? deps.cwd : null,
+    );
+    const local = provider === 'spoolwire'
+      ? resolveSpoolwireAccount(accountsPath, selected, config?.provider === 'spoolwire' ? config : hints)
+      : undefined;
+    const account = local?.name ?? selected;
+    if (!local && resolved.spec.needsToken !== false) checkClickUpAccount(accountsPath, account);
+    token = resolved.spec.needsToken === false ? undefined : resolveToken(deps.readKeychain, deps.env, process.platform, account, provider);
     const secrets = token === undefined ? [] : [token];
     const warn = (message: string, hint?: string) => printWarning(deps.stderr, message, hint, secrets);
-    const { client, backend, spoolwire } = buildBackend(deps, config, setupUrl, token, warn);
+    const { client, backend, spoolwire } = buildBackend(deps, config, local?.url ?? null, local?.workspaceId, token, warn);
     const ctx: Context = {
       backend,
       client,
