@@ -98,7 +98,7 @@ test('area set keeps a spoolwire project in its fixed key order', async () => {
     env: { TASKWIRE_HOME: taskwireHome({ acme: { provider: 'spoolwire', url: 'http://localhost:3000' } }) },
   });
   assert.equal(run.code, 0);
-  assert.deepEqual(readConfigFile(cwd), { ...config, area: 'web' });
+  assert.deepEqual(readConfigFile(cwd), { provider: config.provider, url: config.url, workspaceId: config.workspaceId, projectId: config.projectId, area: 'web' });
 });
 
 test('area set writes the area and keeps the rest of the config', async () => {

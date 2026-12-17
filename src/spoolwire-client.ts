@@ -1,11 +1,13 @@
 import { MAX_RATE_LIMIT_WAIT_MS } from './client.ts';
 import type { Client, FetchFn, HttpMethod, RequestOptions, Warn } from './client.ts';
 import { apiError, configError, usageError } from './errors.ts';
+import type { SpoolwireMe } from './spoolwire-types.ts';
 import type { TaskwireError } from './errors.ts';
 
 export interface SpoolwireClientDeps {
   // The server address from .taskwire.json, without a trailing slash.
   url: string;
+  workspaceId?: string;
   // The agent key; it is never printed.
   key: string;
   fetch: FetchFn;
@@ -112,19 +114,35 @@ export function createSpoolwireClient(deps: SpoolwireClientDeps): SpoolwireClien
     return parseSuccess(response.status, await readBody(() => response.text())) as T;
   }
 
+  // Verify the live key once per command, even when requests start concurrently.
+  let identity: Promise<SpoolwireMe> | undefined;
+  async function verifyWorkspace(): Promise<SpoolwireMe | undefined> {
+    if (!deps.workspaceId) return undefined;
+    identity ??= perform('GET', buildUrl(deps.url, '/me'), {}).then(readJson<SpoolwireMe>);
+    const me = await identity;
+    if (me?.workspace?.id !== deps.workspaceId) {
+      throw configError('The selected key belongs to a different workspace', 'Check the local account and project workspace');
+    }
+    return me;
+  }
+
   return {
     async request<T>(method: HttpMethod, path: string, options: RequestOptions = {}): Promise<T> {
+      const me = await verifyWorkspace();
+      if (me && method === 'GET' && path === '/me') return me as T;
       const payload: Payload = options.body === undefined ? {} : { body: JSON.stringify(options.body), contentType: 'application/json' };
       return readJson<T>(await perform(method, buildUrl(deps.url, path, options.query), payload));
     },
 
     async upload<T>(path: string, query: RequestOptions['query'], file: { contentType: string; bytes: Uint8Array }): Promise<T> {
+      await verifyWorkspace();
       // A copy, so the body is a plain Uint8Array whatever buffer the caller read the file into.
       const payload: Payload = { body: new Uint8Array(file.bytes), contentType: file.contentType };
       return readJson<T>(await perform('POST', buildUrl(deps.url, path, query), payload));
     },
 
     async download(path: string): Promise<Uint8Array> {
+      await verifyWorkspace();
       const response = await perform('GET', buildUrl(deps.url, path), { accept: '*/*' });
       return new Uint8Array(await readBody(() => response.arrayBuffer()));
     },

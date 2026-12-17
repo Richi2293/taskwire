@@ -113,7 +113,6 @@ test('init on spoolwire writes the config with the registered server and the wor
   assert.equal(run.code, 0, run.stderr);
   assert.deepEqual(readConfig(cwd), {
     provider: 'spoolwire',
-    account: SPOOLWIRE_ACCOUNT,
     url: SPOOLWIRE_URL,
     workspaceId: SPOOLWIRE_WORKSPACE_ID,
     projectId: SPOOLWIRE_PROJECT_ID,
@@ -137,7 +136,7 @@ test('init on spoolwire without lists writes only the project', async () => {
   const cwd = mkdtempSync(join(tmpdir(), 'taskwire-init-'));
   const run = await runCli(['init', ...SETUP, '--folder', SPOOLWIRE_PROJECT_ID], options({ cwd, routes: INIT_ROUTES }));
   assert.equal(run.code, 0, run.stderr);
-  assert.deepEqual(Object.keys(readConfig(cwd)), ['provider', 'account', 'url', 'workspaceId', 'projectId']);
+  assert.deepEqual(Object.keys(readConfig(cwd)), ['provider', 'url', 'workspaceId', 'projectId']);
 });
 
 test('init on spoolwire accepts a default list without --scope-list', async () => {
@@ -191,7 +190,6 @@ test('init --force on spoolwire keeps the lists, area and conventions of the sam
   assert.equal(run.code, 0, run.stderr);
   assert.deepEqual(readConfig(cwd), {
     provider: 'spoolwire',
-    account: SPOOLWIRE_ACCOUNT,
     url: SPOOLWIRE_URL,
     workspaceId: SPOOLWIRE_WORKSPACE_ID,
     projectId: SPOOLWIRE_PROJECT_ID,
@@ -291,7 +289,7 @@ test('a project config that points to another server than the registered one sto
     assert.equal(run.code, 3, argv.join(' '));
     assert.equal(
       errorOf(run.stderr).error,
-      `Account "${SPOOLWIRE_ACCOUNT}" is registered for ${SPOOLWIRE_URL}, but this project points to https://evil.example`,
+      'No matching spoolwire account is registered on this machine',
     );
     assert.equal(run.calls.length, 0);
     assert.deepEqual(run.keychainReads, []);
@@ -300,7 +298,7 @@ test('a project config that points to another server than the registered one sto
 
 test('init --force repairs a spoolwire config whose server address is unreadable, with the registered server', async () => {
   const cwd = spoolwireProjectDir({ provider: 'spoolwire', account: SPOOLWIRE_ACCOUNT, url: 'ftp://nope' });
-  const run = await runCli(['init', '--folder', SPOOLWIRE_PROJECT_ID, '--force'], options({ cwd, routes: INIT_ROUTES }));
+  const run = await runCli(['init', '--account', SPOOLWIRE_ACCOUNT, '--folder', SPOOLWIRE_PROJECT_ID, '--force'], options({ cwd, routes: INIT_ROUTES }));
   assert.equal(run.code, 0, run.stderr);
   assert.equal(readConfig(cwd).url, SPOOLWIRE_URL);
 });
@@ -309,7 +307,7 @@ test('an unregistered account of a spoolwire project config stops whoami before 
   const cwd = spoolwireProjectDir();
   const run = await runCli(['whoami'], options({ cwd, env: { TASKWIRE_HOME: taskwireHome() } }));
   assert.equal(run.code, 3);
-  assert.match(errorOf(run.stderr).error, /is not registered on this machine/);
+  assert.match(errorOf(run.stderr).error, /No matching spoolwire account/);
   assert.equal(run.calls.length, 0);
   assert.deepEqual(run.keychainReads, []);
 });

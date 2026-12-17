@@ -1,9 +1,9 @@
 import { copyFileSync } from 'node:fs';
 import type { CommandInput } from '../args.ts';
-import { flag, onePositional, reqString } from '../args.ts';
+import { flag, onePositional, optString, reqString } from '../args.ts';
 import { NO_ACCOUNTS_HOME_HINT, inspectAccounts, readAccountsLeniently, writeAccounts } from '../accounts.ts';
 import type { AccountsFile } from '../accounts.ts';
-import { ACCOUNT_NAME_HINT, SPOOLWIRE_URL_RULE, isAccountName, spoolwireOrigin } from '../config.ts';
+import { ACCOUNT_NAME_HINT, SPOOLWIRE_URL_RULE, isAccountName, isWorkspaceId, spoolwireOrigin } from '../config.ts';
 import { configError, usageError } from '../errors.ts';
 import { hasKey } from '../groups.ts';
 import type { Context } from './context.ts';
@@ -12,6 +12,7 @@ export interface AccountOut {
   account: string;
   provider: 'spoolwire';
   url: string;
+  workspaceId?: string;
 }
 
 // Registers the server of a spoolwire account: its agent key is then sent to that server only.
@@ -24,6 +25,8 @@ export function addAccount(ctx: Context, input: CommandInput): { path: string } 
   const value = reqString(input.values, 'url');
   const url = spoolwireOrigin(value);
   if (url === null) throw usageError(`Invalid --url "${value}"`, `Pass the address of the spoolwire server, such as https://tasks.example.com. ${SPOOLWIRE_URL_RULE}`);
+  const workspace = optString(input.values, 'workspace');
+  if (workspace !== undefined && !isWorkspaceId(workspace)) throw usageError('Invalid --workspace identifier');
   const path = ctx.accountsPath;
   if (path === null) throw configError('No home folder for the accounts file', NO_ACCOUNTS_HOME_HINT);
 
@@ -44,14 +47,18 @@ export function addAccount(ctx: Context, input: CommandInput): { path: string } 
   if (existing !== undefined && existing.url !== url && !force) {
     throw usageError(`Account "${name}" is already registered for ${existing.url}`, `Pass --force to point it to ${url}`);
   }
-  data.accounts[name] = { provider: 'spoolwire', url };
+  const workspaceId = workspace ?? (existing?.url === url ? existing.workspaceId : undefined);
+  if (existing?.workspaceId && existing.workspaceId !== workspaceId && !force) {
+    throw usageError('The account already has a different workspace', 'Pass --force to change the workspace');
+  }
+  data.accounts[name] = { provider: 'spoolwire', url, workspaceId };
   writeAccounts(path, data);
-  return { path, account: name, provider: 'spoolwire', url };
+  return { path, account: name, ...data.accounts[name] };
 }
 
 // The accounts registered on this machine; the keys stay in the Keychain.
 export function listAccounts(ctx: Context): AccountOut[] {
   if (ctx.accountsPath === null) return [];
   const { accounts } = readAccountsLeniently(ctx.accountsPath, ctx.warn);
-  return Object.entries(accounts).map(([account, entry]) => ({ account, provider: entry.provider, url: entry.url }));
+  return Object.entries(accounts).map(([account, entry]) => ({ account, ...entry }));
 }

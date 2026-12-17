@@ -13,6 +13,7 @@ import {
   SPOOLWIRE_KEYCHAINS,
   SPOOLWIRE_TASKS_PATH,
   SPOOLWIRE_URL,
+  SPOOLWIRE_WORKSPACE_ID,
   runCli,
   spoolwireConfig,
   spoolwireEnv,
@@ -34,19 +35,19 @@ function registered(url = SPOOLWIRE_URL): string {
 
 test('a hostile spoolwire config without an account reads no token and sends nothing', async () => {
   const run = await runCli(['tasks'], {
-    config: spoolwireConfig({ url: EVIL_URL, account: undefined }),
+    config: spoolwireConfig({ url: EVIL_URL }),
     keychains: ALL_KEYCHAINS,
     env: { TASKWIRE_HOME: registered() },
     routes: TASKS_ROUTE,
   });
   assert.equal(run.code, 3);
-  assert.match(errorOf(run.stderr).error, /"account" is required for spoolwire projects: it names the agent key in the Keychain/);
+  assert.match(errorOf(run.stderr).error, /No matching spoolwire account/);
   assert.equal(run.calls.length, 0);
   assert.deepEqual(run.keychainReads, []);
 });
 
 test('a spoolwire config pointing to another server than the registered one reads no token and sends nothing', async () => {
-  const run = await runCli(['tasks'], {
+  const run = await runCli(['tasks', '--account', SPOOLWIRE_ACCOUNT], {
     config: spoolwireConfig({ url: EVIL_URL }),
     keychains: ALL_KEYCHAINS,
     env: { TASKWIRE_HOME: registered() },
@@ -68,10 +69,7 @@ test('an account that is not registered on this machine is refused before readin
     routes: TASKS_ROUTE,
   });
   assert.equal(run.code, 3);
-  assert.deepEqual(errorOf(run.stderr), {
-    error: 'spoolwire account "spoolwire" is not registered on this machine',
-    hint: 'Stop and ask the user: only the user registers spoolwire accounts, after checking the server address. Agents never run "taskwire account add"',
-  });
+  assert.match(errorOf(run.stderr).error, /No matching spoolwire account/);
   assert.equal(run.calls.length, 0);
   assert.deepEqual(run.keychainReads, []);
 });
@@ -80,7 +78,6 @@ test('no binding error hands the agent a command that registers the server of th
   const broken = mkdtempSync(join(tmpdir(), 'taskwire-home-'));
   writeFileSync(join(broken, 'accounts.json'), '{ not json');
   const cases: { config: ReturnType<typeof spoolwireConfig>; home: string | null }[] = [
-    { config: spoolwireConfig({ url: EVIL_URL, account: undefined }), home: registered() },
     { config: spoolwireConfig({ url: EVIL_URL }), home: registered() },
     { config: spoolwireConfig({ url: EVIL_URL }), home: taskwireHome() },
     { config: spoolwireConfig({ url: EVIL_URL }), home: taskwireHome(null) },
@@ -155,7 +152,7 @@ test('account add --force repairs a broken accounts file, keeping the valid entr
     spoolwire: { provider: 'spoolwire', url: SPOOLWIRE_URL },
   });
   assert.equal(readFileSync(`${unreadablePath}.bak`, 'utf8'), '{ not json');
-  assert.match((JSON.parse(rewritten.stderr) as { hint: string }).hint, new RegExp(`${unreadablePath}\\.bak$`));
+  assert.ok((JSON.parse(rewritten.stderr) as { hint: string }).hint.endsWith(`${unreadablePath}.bak`));
 });
 
 test('account add on a valid file makes no backup', async () => {
@@ -167,10 +164,12 @@ test('account add on a valid file makes no backup', async () => {
 });
 
 test('relative TASKWIRE_HOME and XDG_CONFIG_HOME are ignored when locating the accounts file', () => {
-  assert.equal(accountsFilePath({ TASKWIRE_HOME: 'repo/home', XDG_CONFIG_HOME: '/x', HOME: '/h' }), '/x/taskwire/accounts.json');
-  assert.equal(accountsFilePath({ TASKWIRE_HOME: './home', XDG_CONFIG_HOME: 'config', HOME: '/h' }), '/h/.config/taskwire/accounts.json');
-  assert.equal(accountsFilePath({ TASKWIRE_HOME: '/t' }), '/t/accounts.json');
-  assert.equal(groupsFilePath({ TASKWIRE_HOME: 'rel', HOME: '/h' }), '/h/.config/taskwire/groups.json');
+  const home = tmpdir();
+  const xdg = join(home, 'xdg');
+  assert.equal(accountsFilePath({ TASKWIRE_HOME: 'repo/home', XDG_CONFIG_HOME: xdg, HOME: home }), join(xdg, 'taskwire', 'accounts.json'));
+  assert.equal(accountsFilePath({ TASKWIRE_HOME: './home', XDG_CONFIG_HOME: 'config', HOME: home }), join(home, '.config', 'taskwire', 'accounts.json'));
+  assert.equal(accountsFilePath({ TASKWIRE_HOME: home }), join(home, 'accounts.json'));
+  assert.equal(groupsFilePath({ TASKWIRE_HOME: 'rel', HOME: home }), join(home, '.config', 'taskwire', 'groups.json'));
 });
 
 test('a registered account with the same server sends the key to that server only', async () => {
@@ -318,4 +317,103 @@ test('HELP lists the account commands under Setup', () => {
   const setup = HELP.slice(HELP.indexOf('Setup:'), HELP.indexOf('Groups of projects'));
   assert.match(setup, /taskwire account add <name> --provider spoolwire --url <url> \[--force\]/);
   assert.match(setup, /taskwire accounts /);
+});
+
+const workspaceId = SPOOLWIRE_WORKSPACE_ID;
+const otherWorkspace = 'wbcdefabcdefa';
+const server = { provider: 'spoolwire', url: SPOOLWIRE_URL };
+const localKeys = { 'taskwire:local': SPOOLWIRE_KEY };
+const routes = { ...TASKS_ROUTE, 'GET /me': { body: { workspace: { id: workspaceId } } } };
+
+test('the same checkout works with a different local name and ignores a legacy project account', async () => {
+  const config = { ...spoolwireConfig(), account: 'remote' };
+  const env = { TASKWIRE_HOME: taskwireHome({ local: server }) };
+  const run = await runCli(['tasks'], { config, env, keychains: localKeys, routes });
+  assert.equal(run.code, 0, run.stderr);
+  assert.deepEqual(run.keychainReads, ['taskwire:local']);
+  assert.deepEqual(run.calls.map(call => call.url.pathname), ['/api/v1/me', '/api/v1' + SPOOLWIRE_TASKS_PATH]);
+});
+
+test('multiple identities require a choice before reading a key, even with a legacy name', async () => {
+  const env = { TASKWIRE_HOME: taskwireHome({ local: server, spoolwire: server }) };
+  const options = { config: { ...spoolwireConfig(), account: 'local' }, env, keychains: localKeys, routes };
+  const run = await runCli(['tasks'], options);
+  assert.equal(run.code, 3);
+  assert.match(run.stderr, /--account/);
+  assert.deepEqual(run.keychainReads, []);
+  assert.equal(run.calls.length, 0);
+  const selected = await runCli(['tasks', '--account', 'local'], options);
+  assert.equal(selected.code, 0, selected.stderr);
+});
+
+test('local workspace registration selects the correct identity on a shared server', async () => {
+  const env = { TASKWIRE_HOME: taskwireHome({ second: server }) };
+  const added = await runCli(['account', 'add', 'local', '--provider', 'spoolwire', '--url', SPOOLWIRE_URL, '--workspace', workspaceId], { config: null, env });
+  assert.equal(added.code, 0, added.stderr);
+  const run = await runCli(['project'], { config: spoolwireConfig(), env, keychains: localKeys });
+  assert.equal(run.code, 0, run.stderr);
+  assert.equal(run.json().account, 'local');
+  assert.equal(run.calls.length, 0);
+});
+
+test('a replaced key from a different workspace cannot reach project endpoints', async () => {
+  const env = { TASKWIRE_HOME: taskwireHome({ local: { ...server, workspaceId } }) };
+  const run = await runCli(['tasks', '--account', 'local'], {
+    env, config: spoolwireConfig(), keychains: localKeys,
+    routes: { ...TASKS_ROUTE, 'GET /me': { body: { workspace: { id: otherWorkspace } } } },
+  });
+  assert.equal(run.code, 3);
+  assert.match(run.stderr, /workspace/);
+  assert.deepEqual(run.calls.map(call => call.url.pathname), ['/api/v1/me']);
+});
+
+test('Windows profiles locate local accounts without HOME', () => {
+  const profile = tmpdir();
+  assert.equal(accountsFilePath({ USERPROFILE: profile }), join(profile, '.config', 'taskwire', 'accounts.json'));
+  assert.equal(accountsFilePath({ USERPROFILE: 'relative' }), null);
+});
+
+test('a different registered workspace blocks explicit and automatic selection before reading keys', async () => {
+  const env = { TASKWIRE_HOME: taskwireHome({ local: { ...server, workspaceId: otherWorkspace } }) };
+  for (const argv of [['tasks'], ['tasks', '--account', 'local']]) {
+    const run = await runCli(argv, { config: spoolwireConfig(), env, keychains: localKeys, routes });
+    assert.equal(run.code, 3);
+    assert.deepEqual(run.keychainReads, []);
+    assert.deepEqual(run.calls, []);
+  }
+});
+
+test('multiple workspace matches never use the name from Git to break a tie', async () => {
+  const entry = { ...server, workspaceId };
+  const env = { TASKWIRE_HOME: taskwireHome({ local: entry, second: entry }) };
+  const config = { ...spoolwireConfig(), account: 'local' };
+  const run = await runCli(['tasks'], { config, env, keychains: localKeys, routes });
+  assert.equal(run.code, 3);
+  assert.deepEqual(run.keychainReads, []);
+  assert.deepEqual(run.calls, []);
+});
+
+test('a workspace-bound registration survives repeat registration and rejects invalid workspace ids', async () => {
+  const env = { TASKWIRE_HOME: taskwireHome({ local: { ...server, workspaceId } }) };
+  const args = ['account', 'add', 'local', '--provider', 'spoolwire', '--url', SPOOLWIRE_URL];
+  const options = { config: null, env };
+  const repeated = await runCli(args, options);
+  assert.equal(repeated.json().workspaceId, workspaceId);
+  for (const value of ['invalid', otherWorkspace]) {
+    const rejected = await runCli([...args, '--workspace', value], options);
+    assert.equal(rejected.code, 2);
+  }
+  const listed = await runCli(['accounts'], options);
+  assert.deepEqual(listed.json(), [{ account: 'local', ...server, workspaceId }]);
+});
+
+test('Windows uses the local account environment variable with an account-free project', async () => {
+  const profile = mkdtempSync(join(tmpdir(), 'taskwire-profile-'));
+  const env = { USERPROFILE: profile, TASKWIRE_API_TOKEN_WORK_PC: SPOOLWIRE_KEY };
+  const added = await runCli(['account', 'add', 'work-pc', '--provider', 'spoolwire', '--url', SPOOLWIRE_URL], { config: null, env });
+  assert.equal(added.code, 0, added.stderr);
+  const run = await runCli(['tasks'], { config: spoolwireConfig(), env, keychains: {}, routes });
+  assert.equal(run.code, 0, run.stderr);
+  assert.deepEqual(run.keychainReads, ['taskwire:work-pc']);
+  assert.equal(run.calls[1].token, `Bearer ${SPOOLWIRE_KEY}`);
 });

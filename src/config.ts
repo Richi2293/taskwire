@@ -19,8 +19,6 @@ export interface TaskConventions {
 }
 
 interface BaseConfig {
-  // Name of the task system account whose token this project uses; missing means the default token.
-  account?: string;
   // The lists that belong to this project, for folders or projects shared by several. Missing means all of them.
   listIds?: string[];
   defaultListId?: string;
@@ -30,6 +28,7 @@ interface BaseConfig {
 }
 
 export interface ClickUpConfig extends BaseConfig {
+  account?: string;
   provider: 'clickup';
   workspaceId?: string;
   folderId: string;
@@ -39,8 +38,6 @@ export interface ClickUpConfig extends BaseConfig {
 
 export interface SpoolwireConfig extends BaseConfig {
   provider: 'spoolwire';
-  // Required: the account registered on this machine for the server at url (see accounts.ts).
-  account: string;
   // The address of the server: https, or http for localhost only, without a trailing slash.
   url: string;
   workspaceId: string;
@@ -60,6 +57,11 @@ export const ACCOUNT_NAME_HINT = 'Use lowercase letters, digits and dashes, for 
 
 export function isAccountName(value: string): boolean {
   return ACCOUNT_NAME.test(value);
+}
+
+/** Check the workspace identifier used by both local registrations and projects. */
+export function isWorkspaceId(value: unknown): value is string {
+  return typeof value === 'string' && SPOOLWIRE_WORKSPACE_ID.test(value);
 }
 
 export function isSpoolwireProjectId(value: string): boolean {
@@ -133,16 +135,9 @@ function parseSpoolwire(raw: Record<string, unknown>, path: string): SpoolwireCo
   if (raw.needsTags !== undefined) {
     throw configError(`${path}: "needsTags" is not used by spoolwire: needs is a field there`);
   }
-  // The account binds the agent key to the server registered on this machine, so a repository cannot pick the server.
-  if (raw.account === undefined) {
-    throw configError(
-      `${path}: "account" is required for spoolwire projects: it names the agent key in the Keychain`,
-      'Example: "account": "spoolwire". Only the user registers spoolwire accounts on this machine, after checking the server address',
-    );
-  }
+  // Legacy account names belong to another machine and never select a key.
   const config: SpoolwireConfig = {
     provider: 'spoolwire',
-    account: parseAccount(raw.account, path),
     url: parseUrl(raw.url, path),
     workspaceId: checkSpoolwireId(raw.workspaceId, SPOOLWIRE_WORKSPACE_ID, 'workspaceId', path),
     projectId: checkSpoolwireId(raw.projectId, SPOOLWIRE_PROJECT_ID, 'projectId', path),
@@ -323,6 +318,7 @@ export function readAccount(dir: string): string | undefined {
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'));
     if (typeof data !== 'object' || data === null || !('account' in data)) return undefined;
+    if ('provider' in data && data.provider === 'spoolwire') return undefined;
     return parseAccount(data.account, path);
   } catch {
     return undefined;
@@ -333,15 +329,15 @@ export function readAccount(dir: string): string | undefined {
 // commands (whoami, folders, init --force) follow the project's provider even when the file is damaged.
 // Undefined when there is no file or it is not for spoolwire (ClickUp is the default). The url is undefined
 // when it is not a valid server address: the setup commands then use the registered server.
-export function readSpoolwireHints(dir: string): { account: string | undefined; url: string | undefined } | undefined {
+export function readSpoolwireHints(dir: string): { workspaceId: string | undefined; url: string | undefined } | undefined {
   const path = findConfigPath(dir);
   if (path === null) return undefined;
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'));
     if (typeof data !== 'object' || data === null || !('provider' in data) || data.provider !== 'spoolwire') return undefined;
-    const account = 'account' in data && typeof data.account === 'string' && isAccountName(data.account) ? data.account : undefined;
     const url = 'url' in data ? spoolwireOrigin(data.url) : null;
-    return { account, url: url ?? undefined };
+    const workspaceId = 'workspaceId' in data && isWorkspaceId(data.workspaceId) ? data.workspaceId : undefined;
+    return { workspaceId, url: url ?? undefined };
   } catch {
     return undefined;
   }
@@ -389,7 +385,6 @@ export function writeConfig(dir: string, config: ProjectConfig, force: boolean):
 function inFileOrder(config: SpoolwireConfig): SpoolwireConfig {
   return {
     provider: config.provider,
-    account: config.account,
     url: config.url,
     workspaceId: config.workspaceId,
     projectId: config.projectId,

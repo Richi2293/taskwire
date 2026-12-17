@@ -7,7 +7,7 @@ spoolwire is a task server you host yourself on Cloudflare. taskwire talks to it
 Everything below is done by the user, not by an agent.
 
 1. In spoolwire, open Settings > Agent keys and create a key. The key is shown once: copy it.
-2. Save it in the macOS Keychain under the service of the account. On Linux or CI, set `TASKWIRE_API_TOKEN_<ACCOUNT>` instead (uppercase, `-` as `_`).
+2. Save it in the macOS Keychain under the service of the account. On Windows, Linux or CI, set `TASKWIRE_API_TOKEN_<ACCOUNT>` instead (uppercase, `-` as `_`).
 
 ```
 security add-generic-password -U -a "$USER" -s taskwire:acme -w
@@ -24,11 +24,20 @@ taskwire accounts
 
 To point an account to another server, run `taskwire account add` again with `--force`. If the file is broken, every command that reads an account stops until you repair it the same way.
 
+### Local account selection
+
+Each machine can name its accounts independently. On Windows, the home folder defaults to `USERPROFILE` when `HOME` is missing.
+
+- A project specifies the server and workspace. Taskwire ignores legacy `account` fields and removes them the next time it writes the project file. Update the CLI on each machine before sharing a file without `account`.
+- For one account per server, no further setup is needed. With several accounts on a server, the user can add `--workspace <workspace-id>` when registering an account. Repeating registration for the same server preserves its workspace. Changing a recorded workspace requires `--force`.
+- An exact server and workspace match takes precedence over accounts on that server with no recorded workspace. If several choices remain, select one with `--account <name>`. No keys are tried to break a tie.
+- An explicit choice must still match the server and any recorded workspace. Before accessing project data, the CLI checks the key against `GET /me` once per command. A mismatch stops the command. Local commands such as `project` report the resolved account without contacting the server.
+
 ### Why the registration exists
 
 `.taskwire.json` is committed in the repository, so whoever controls a repository controls its `url`. Without a registration, a hostile repository could name its own server and receive your key. So the key of an account goes only to the server registered for it on your machine:
 
-- a spoolwire project must name an `account`, and the `url` in its `.taskwire.json` must have the same origin as the registered one, or the command stops with a configuration error (exit 3);
+- the `url` in its `.taskwire.json` must have the same origin as the registered one, or the command stops with a configuration error (exit 3);
 - an account registered for spoolwire is refused for ClickUp projects, and an unregistered account is ClickUp only;
 - agents never run `taskwire account add`, and the hints of taskwire never offer a registration command: when a binding is missing or wrong, the agent stops and asks you.
 
@@ -51,7 +60,6 @@ A `.taskwire.json` for spoolwire:
 ```json
 {
   "provider": "spoolwire",
-  "account": "acme",
   "url": "https://tasks.example.com",
   "workspaceId": "wabcdefabcdef",
   "projectId": "pabcdefabcdef",
@@ -65,7 +73,6 @@ A `.taskwire.json` for spoolwire:
 | Field | Meaning |
 |---|---|
 | `provider` | `spoolwire` |
-| `account` | the registered account (required) |
 | `url` | the server address, which must match the registration |
 | `workspaceId` | the spoolwire workspace, found and saved by `init` |
 | `projectId` | the spoolwire project (required) |
