@@ -352,7 +352,7 @@ test('local workspace registration selects the correct identity on a shared serv
   assert.equal(added.code, 0, added.stderr);
   const run = await runCli(['project'], { config: spoolwireConfig(), env, keychains: localKeys });
   assert.equal(run.code, 0, run.stderr);
-  assert.equal(run.json().account, 'local');
+  assert.partialDeepStrictEqual(run.json(), { account: 'local' });
   assert.equal(run.calls.length, 0);
 });
 
@@ -398,7 +398,7 @@ test('a workspace-bound registration survives repeat registration and rejects in
   const args = ['account', 'add', 'local', '--provider', 'spoolwire', '--url', SPOOLWIRE_URL];
   const options = { config: null, env };
   const repeated = await runCli(args, options);
-  assert.equal(repeated.json().workspaceId, workspaceId);
+  assert.partialDeepStrictEqual(repeated.json(), { workspaceId });
   for (const value of ['invalid', otherWorkspace]) {
     const rejected = await runCli([...args, '--workspace', value], options);
     assert.equal(rejected.code, 2);
