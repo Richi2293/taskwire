@@ -22,6 +22,15 @@ jobs:
       - run: node --version
       - run: node --test
 
+  windows-accounts:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+      - run: node --test test/spoolwire-account.test.ts test/spoolwire-setup.test.ts
+
   typecheck:
     runs-on: ubuntu-latest
     steps:

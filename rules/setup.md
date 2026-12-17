@@ -12,7 +12,7 @@ Ask the user only for the real choices (folder, lists, language, commit of the c
      - Where to create it: https://github.com/Richi2293/taskwire/blob/main/docs/providers/clickup.md#token
      - Never ask the user to paste the token in the chat, and never print, store or log it yourself.
      - **Several accounts.** If the user has more than one account of the task system (for example one per company), ask which one this project uses and a short name for it: lowercase letters, digits and dashes, such as `acme`. Its token goes in the Keychain service `taskwire:<name>` (`security add-generic-password -a "$USER" -s taskwire:<name> -w`) or in `TASKWIRE_API_TOKEN_<NAME>` (uppercase, `-` becomes `_`). Add `--account <name>` to every command until the end of the setup, `init` included.
-   - **spoolwire.** Run `taskwire accounts` to see the accounts registered on this machine. If the project's account is listed, or the user names one that is, run `taskwire whoami --provider spoolwire --account <account>` and go on to step 3.
+   - **spoolwire.** Run `taskwire accounts` to see the accounts registered on this machine. For an existing project, run `taskwire whoami` to resolve the local account. If several accounts match, ask the user which one to use. For a new project, if the user names a registered account, run `taskwire whoami --provider spoolwire --account <account>` and go on to step 3.
    - Otherwise, ask the user for a short name for the account: lowercase letters, digits and dashes, such as `acme`. Then the user, not you, does three things on this machine:
      - creates an agent key in the spoolwire Settings;
      - saves it in the Keychain service `taskwire:<account>`, or in `TASKWIRE_API_TOKEN_<ACCOUNT>` (uppercase, `-` becomes `_`);
@@ -33,7 +33,7 @@ Ask the user only for the real choices (folder, lists, language, commit of the c
    taskwire init --folder <id> [--scope-list <id>]... [--list <id>] [--language <language>] [--instructions <text>] [--area <tag>] [--account <name>]
    ```
 
-   For spoolwire, add `--provider spoolwire --account <account>`: `init` writes the registered server and the workspace of the key in `.taskwire.json`.
+   For spoolwire, add `--provider spoolwire --account <account>`: `init` writes the registered server and the workspace of the key in `.taskwire.json`. Account names stay on this machine.
 
    If it fails with exit code 2 because the config exists and the user asked to replace it, add `--force`.
 7. **AGENTS.md.** Put the `agentsBlock` of `taskwire setup` in the project's `AGENTS.md`, as it is.

@@ -35,7 +35,7 @@ export function projectInfo(ctx: Context): ProjectOut {
   if (config.provider === 'spoolwire') {
     return {
       provider: config.provider,
-      account: config.account ?? null,
+      account: ctx.account,
       workspaceId: config.workspaceId,
       folderId: null,
       projectId: config.projectId,

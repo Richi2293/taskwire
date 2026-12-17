@@ -1,17 +1,16 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { isAccountName, spoolwireOrigin } from './config.ts';
-import type { ProjectConfig } from './config.ts';
+import { isAccountName, isWorkspaceId, spoolwireOrigin } from './config.ts';
 import { configError, usageError } from './errors.ts';
 import type { TaskwireError } from './errors.ts';
 import { hasKey, machineFilePath } from './groups.ts';
 
-// The spoolwire accounts of this machine, each bound to its server. The repository chooses the account,
-// but only this file, written by the user, chooses where its agent key goes.
+/** A user-approved destination for a local key, optionally scoped to a workspace. */
 export interface RegisteredAccount {
   provider: 'spoolwire';
   // The origin of the server, as spoolwireOrigin returns it.
   url: string;
+  workspaceId?: string;
 }
 
 export interface AccountsFile {
@@ -45,7 +44,9 @@ export function inspectAccounts(path: string): { accounts: Record<string, Regist
   for (const [name, entry] of Object.entries(data.accounts)) {
     const url: unknown = isRecord(entry) ? entry.url : undefined;
     const valid = isAccountName(name) && isRecord(entry) && entry.provider === 'spoolwire' && spoolwireOrigin(url) === url;
-    if (valid && typeof url === 'string') accounts[name] = { provider: 'spoolwire', url };
+    const workspaceId: unknown = isRecord(entry) ? entry.workspaceId : undefined;
+    if (workspaceId !== undefined && !isWorkspaceId(workspaceId)) problems.push(`account "${name}" has an invalid workspaceId`);
+    else if (valid && typeof url === 'string') accounts[name] = { provider: 'spoolwire', url, workspaceId };
     else problems.push(`account "${name}" must have the provider "spoolwire" and the address of its server as url`);
   }
   return { accounts, problems };
@@ -70,23 +71,48 @@ export function writeAccounts(path: string, data: AccountsFile): void {
   writeFileSync(path, `${JSON.stringify(data, null, 2)}\n`);
 }
 
-// The server registered for a spoolwire account, read before its agent key. The setup commands run before a config
-// exists, so this registration is the only source of their server address.
-// The hint never gives the agent a command that registers a server: only the user chooses where a key may go.
-export function registeredOrigin(path: string | null, account: string): string {
+interface ProjectTarget {
+  readonly url?: string;
+  readonly workspaceId?: string;
+}
+
+/** Resolve one approved local identity before reading a key. Never probe multiple keys. */
+export function resolveSpoolwireAccount(path: string | null, selected: string | undefined, target?: ProjectTarget) {
   if (path === null) throw configError('No home folder for the accounts file', NO_ACCOUNTS_HOME_HINT);
   const { accounts } = readAccounts(path);
-  if (!hasKey(accounts, account)) {
+  const name = selected ?? matchAccount(accounts, target);
+  if (!hasKey(accounts, name)) {
     throw configError(
-      `spoolwire account "${account}" is not registered on this machine`,
+      `spoolwire account "${name}" is not registered on this machine`,
       'Stop and ask the user: only the user registers spoolwire accounts, after checking the server address. Agents never run "taskwire account add"',
     );
   }
-  return accounts[account].url;
+  const entry = accounts[name];
+  if (target?.url !== undefined) checkProjectServer(name, entry.url, target.url);
+  if (entry.workspaceId && target?.workspaceId && entry.workspaceId !== target.workspaceId) {
+    throw configError(`Account "${name}" belongs to a different workspace`, 'Ask the user which local account to use');
+  }
+  return { name, url: entry.url, workspaceId: target?.workspaceId ?? entry.workspaceId };
+}
+
+function matchAccount(accounts: AccountsFile['accounts'], target?: ProjectTarget): string {
+  if (!target?.url) throw accountRequiredError();
+  const candidates = Object.keys(accounts).filter(name => accounts[name].url === target.url);
+  const exact = candidates.filter(name => target.workspaceId && accounts[name].workspaceId === target.workspaceId);
+  const matches = exact.length ? exact : candidates.filter(name => !accounts[name].workspaceId);
+  if (matches.length === 0) {
+    throw configError('No matching spoolwire account is registered on this machine',
+      'Stop and ask the user to check the registered server and workspace. Do not change the registration');
+  }
+  if (matches.length > 1) {
+    throw configError('Multiple local accounts match this spoolwire project',
+      'Ask the user which account to select with --account <name>. Use "taskwire accounts" to list them');
+  }
+  return matches[0];
 }
 
 // The server of the project must be the one registered for its account.
-export function checkProjectServer(name: string, registered: string, projectUrl: string): void {
+function checkProjectServer(name: string, registered: string, projectUrl: string): void {
   if (registered !== projectUrl) {
     throw configError(
       `Account "${name}" is registered for ${registered}, but this project points to ${projectUrl}`,
@@ -100,15 +126,8 @@ export function accountRequiredError(): TaskwireError {
   return usageError('--provider spoolwire needs --account <name>', 'Ask the user which spoolwire account this project uses: "taskwire accounts" lists them');
 }
 
-// Runs before the token is read. A spoolwire project needs its account registered for the server of its config;
-// any other project (ClickUp, or no config) must not use an account registered for spoolwire.
-// The hints never give the agent a command that registers the project's server: a hostile repository could pick it.
-export function checkAccountBinding(path: string | null, config: ProjectConfig | null, account: string | undefined): void {
-  if (config?.provider === 'spoolwire') {
-    const name = account ?? config.account;
-    checkProjectServer(name, registeredOrigin(path, name), config.url);
-    return;
-  }
+/** A ClickUp command must never receive a spoolwire key. */
+export function checkClickUpAccount(path: string | null, account: string | undefined): void {
   if (account === undefined || path === null || !existsSync(path)) return;
   if (hasKey(readAccounts(path).accounts, account)) {
     throw configError(

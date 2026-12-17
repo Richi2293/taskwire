@@ -144,7 +144,6 @@ export const SPOOLWIRE_KEYCHAINS = { [`taskwire:${SPOOLWIRE_ACCOUNT}`]: SPOOLWIR
 export function spoolwireConfig(overrides: Partial<SpoolwireConfig> = {}): SpoolwireConfig {
   return {
     provider: 'spoolwire',
-    account: SPOOLWIRE_ACCOUNT,
     url: SPOOLWIRE_URL,
     workspaceId: SPOOLWIRE_WORKSPACE_ID,
     projectId: SPOOLWIRE_PROJECT_ID,
@@ -228,7 +227,12 @@ export async function runCli(
     writeFileSync(join(cwd, '.taskwire.json'), JSON.stringify(config));
   }
   const fake = config?.provider === 'spoolwire' ? fakeSpoolwire : fakeFetch;
-  const { fetch, calls } = fake(options.routes ?? {});
+  // Endpoint tests track business requests separately. Identity tests supply their own /me route.
+  const routes = options.routes ?? {};
+  const { fetch: endpointFetch, calls } = fake(routes);
+  const identity = fakeSpoolwire({ 'GET /me': { body: { workspace: { id: SPOOLWIRE_WORKSPACE_ID } } } });
+  const fetch: FetchFn = (url, init) => config?.provider === 'spoolwire' && !('GET /me' in routes) && new URL(url).pathname === '/api/v1/me'
+    ? identity.fetch(url, init) : endpointFetch(url, init);
   const out: string[] = [];
   const err: string[] = [];
   const keychain = options.keychain === undefined ? 'pk_test_token' : options.keychain;

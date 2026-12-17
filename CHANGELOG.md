@@ -4,6 +4,13 @@ All notable changes to taskwire are recorded here. The format follows [Keep a Ch
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-17
+
+### Changed
+
+- Spoolwire projects resolve local accounts by server and workspace. Legacy account names are ignored and new project files omit them. Upgrade every machine before sharing the new format. Use `--account` for ambiguous matches.
+- Verify the active workspace before accessing project data. Find local registrations through `USERPROFILE` when Windows has no `HOME`.
+
 ## [0.1.11] - 2026-12-04
 
 ### Added
@@ -164,7 +171,8 @@ First release. ClickUp is the only provider.
 - Due dates at midnight in the system time zone.
 - Provider-neutral agent rules in `docs/agent-rules.md`.
 
-[Unreleased]: https://github.com/Richi2293/taskwire/compare/v0.1.11...HEAD
+[Unreleased]: https://github.com/Richi2293/taskwire/compare/v0.1.12...HEAD
+[0.1.12]: https://github.com/Richi2293/taskwire/compare/v0.1.11...v0.1.12
 [0.1.11]: https://github.com/Richi2293/taskwire/compare/v0.1.10...v0.1.11
 [0.1.10]: https://github.com/Richi2293/taskwire/compare/v0.1.9...v0.1.10
 [0.1.9]: https://github.com/Richi2293/taskwire/compare/v0.1.8...v0.1.9
